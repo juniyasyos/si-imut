@@ -30,6 +30,14 @@ interface DailyReportResponseRepositoryInterface
         Carbon $endDate
     ): Collection;
 
+    public function getTableViewEntriesForUnits(
+        User $user,
+        ?int $formTemplateId,
+        array $unitKerjaIds,
+        Carbon $startDate,
+        Carbon $endDate
+    ): Collection;
+
     public function countReportedEntries(
         int $unitKerjaId,
         int $formTemplateId,

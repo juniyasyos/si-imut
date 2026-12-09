@@ -111,7 +111,7 @@ class DailyReportResponseRepository implements DailyReportResponseRepositoryInte
                 'validator',
                 'fieldResponses.formField.options',
             ])
-            ->whereBetween('report_date', [$startDate, $endDate]);
+            ->whereBetween('report_date', [$startDate->toDateString(), $endDate->toDateString()]);
 
         if ($formTemplateId) {
             $query->where('form_template_id', $formTemplateId);
@@ -126,6 +126,47 @@ class DailyReportResponseRepository implements DailyReportResponseRepositoryInte
         }
 
         return $query->orderBy('report_date', 'asc')->get();
+    }
+
+    public function getTableViewEntriesForUnits(
+        User $user,
+        ?int $formTemplateId,
+        array $unitKerjaIds,
+        Carbon $startDate,
+        Carbon $endDate
+    ): Collection {
+        $canViewAll = $user->hasAnyRole(['super_admin', 'superadmin', 'admin', 'tim_mutu']) || $user->can('view_all_data_imut::data');
+
+        if (! $canViewAll) {
+            $userUnitIds = $user->unitKerjas()->pluck('unit_kerja.id')->toArray();
+            $unitKerjaIds = empty($unitKerjaIds)
+                ? $userUnitIds
+                : array_values(array_intersect($unitKerjaIds, $userUnitIds));
+        }
+
+        if (empty($unitKerjaIds)) {
+            return new Collection();
+        }
+
+        $query = DailyReportResponse::query()
+            ->with([
+                'formTemplate.formFields.options',
+                'formTemplate.imutProfile.imutData',
+                'unitKerja',
+                'submittedBy',
+                'validator',
+                'fieldResponses.formField.options',
+            ])
+            ->whereIn('unit_kerja_id', $unitKerjaIds)
+            ->whereBetween('report_date', [$startDate->toDateString(), $endDate->toDateString()]);
+
+        if ($formTemplateId) {
+            $query->where('form_template_id', $formTemplateId);
+        } else {
+            $query->whereHas('formTemplate', fn ($q) => $q->where('is_active', true));
+        }
+
+        return $query->orderBy('unit_kerja_id', 'asc')->orderBy('report_date', 'asc')->get();
     }
 
     public function countReportedEntries(

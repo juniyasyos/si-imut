@@ -127,13 +127,37 @@ class SignatoryService
      */
     private function getTtdUrlLocal(User $user): ?string
     {
+        $s3Disk = Storage::disk('s3');
+        $isRealS3 = method_exists($s3Disk, 'getAdapter')
+            && $s3Disk->getAdapter() instanceof \League\Flysystem\AwsS3V3\AwsS3V3Adapter;
+
+        if (! $isRealS3) {
+            return $this->resolveTtdUrlLocalUncached($user, true);
+        }
+
+        $cacheKey = 'ttd_local_url_' . $user->id . '_' . md5((string) $user->ttd_url);
+        $cached = Cache::get($cacheKey);
+        if ($cached !== null) {
+            return $cached === '' ? null : $cached;
+        }
+
+        $resolved = $this->resolveTtdUrlLocalUncached($user, $this->isS3EndpointReachable());
+        Cache::put($cacheKey, $resolved ?? '', now()->addMinutes(15));
+
+        return $resolved;
+    }
+
+    private function resolveTtdUrlLocalUncached(User $user, bool $checkS3): ?string
+    {
         // 1) Try S3 (may throw if not reachable)
-        try {
-            if (Storage::disk('s3')->exists($user->ttd_url)) {
-                return trim($this->buildS3Url($user->ttd_url));
+        if ($checkS3) {
+            try {
+                if (Storage::disk('s3')->exists($user->ttd_url)) {
+                    return trim($this->buildS3Url($user->ttd_url));
+                }
+            } catch (\Throwable $e) {
+                // ignore and fallback to public
             }
-        } catch (\Throwable $e) {
-            // ignore and fallback to public
         }
 
         // 2) Public/local fallback
@@ -148,6 +172,51 @@ class SignatoryService
         }
 
         return null;
+    }
+
+    /**
+     * Fast 300ms TCP probe for custom S3 endpoints (e.g. local MinIO) cached 60s
+     * so unreachable S3 does not block report rendering for tens of seconds.
+     */
+    private function isS3EndpointReachable(): bool
+    {
+        $endpoint = trim((string) (config('filesystems.disks.s3.endpoint') ?? ''));
+        if ($endpoint === '') {
+            return true;
+        }
+
+        $cacheKey = 's3_endpoint_reachable_' . md5($endpoint);
+        $cached = Cache::get($cacheKey);
+        if ($cached !== null) {
+            return (bool) $cached;
+        }
+
+        $parts = parse_url($endpoint);
+        $host = $parts['host'] ?? null;
+        if (! $host) {
+            return true;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? 'http'));
+        $port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+
+        $errno = 0;
+        $errstr = '';
+        $socket = @stream_socket_client(
+            "tcp://{$host}:{$port}",
+            $errno,
+            $errstr,
+            0.3
+        );
+
+        $reachable = is_resource($socket);
+        if ($reachable) {
+            fclose($socket);
+        }
+
+        Cache::put($cacheKey, $reachable, $reachable ? now()->addMinutes(5) : now()->addMinutes(10));
+
+        return $reachable;
     }
 
     private function buildS3Url(string $path): string

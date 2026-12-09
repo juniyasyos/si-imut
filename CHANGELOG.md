@@ -12,6 +12,25 @@ Format mengikuti pola:
 
 ---
 
+## [Unreleased]
+
+### Added
+- Halaman **Monitoring IMUT Bulanan** (`App\Filament\Pages\MonitoringImutBulanan`) untuk role `tim_mutu`, `super_admin`, dan `admin` tanpa perubahan schema/migration database.
+- Service agregasi batch `ImutMonthlyMonitoringService` untuk menghitung jumlah unit terkait, unit sesuai standar, dan unit tidak sesuai standar per IMUT berdasarkan bulan terpilih, serta menyusun payload cetak melalui `buildPrintReportData()`.
+- Endpoint & template cetak khusus `/print/monitoring-imut-bulanan` (`PrintMonitoringImutController`, `resources/views/reports/monitoring-imut-bulanan-print.blade.php`) berstruktur **Summary di atas** (KPI + tabel rekap lintas unit + TTD Mutu) dan **Detail per Unit di bawah** (tabel harian dinamis, kepatuhan, validasi, analisis/rekomendasi, TTD unit) untuk 1, banyak, atau semua unit sekaligus.
+- Dukungan **Print Multi-Unit** pada `/table-view`, `/api/table-data`, dan export Excel monitoring lintas unit pada format Monitoring Bulanan Laporan Harian.
+- Dokumentasi fitur di [docs/FEATURE_MONITORING_IMUT_BULANAN.md](docs/FEATURE_MONITORING_IMUT_BULANAN.md).
+
+### Changed
+- Optimasi **lazy load & paginasi ringan** pada `MonitoringImutBulanan` (`wire:init="loadInitialData"`, paginasi 15 baris tanpa menyimpan seluruh detail unit di Livewire state, dan pemuatan unit pada panel **Slide-Over** on-demand via `getImutDetail()`).
+- Optimasi **lazy load per unit** pada `/print/monitoring-imut-bulanan`: summary atas langsung dimuat instan via `buildPrintSummaryShell()`, sedangkan detail multi-unit dimuat bertahap saat di-scroll via `IntersectionObserver` ke endpoint `/print/monitoring-imut-bulanan/unit-detail`, dengan mode kolom default menggunakan **Legenda** (`display_mode=legend`).
+
+### Fixed
+- Optimasi `SignatoryService::getTtdUrlLocal()` (cache hasil per user & TCP reachability probe 300ms untuk endpoint S3/MinIO) dan `TableViewService::getUsersByUnit()` agar tidak memanggil resolusi TTD untuk seluruh anggota non-penandatangan dan menghindari timeout berulang saat endpoint S3 tidak terjangkau.
+- Memindahkan registrasi namespace translasi vendor (`registerTranslationNamespaces()`) ke fase `register()` di `App\Kernel\Providers\AppServiceProvider` dan menggunakan `NavigationGroup::make(fn () => ...)` di `AdminPanelProvider` agar kunci `filament-navigation::navigation.group.*` (seperti `user_access`, `quality_indicator`, `system_navigation_group`) ter-resolve sesuai locale (`id`/`en`) dan tidak ter-cache kosong oleh `Translator`.
+
+---
+
 ## [2.1.0] — 2026-07-02
 
 ### 1. 🏗️ Architecture & Refactoring (Modular Monolith)

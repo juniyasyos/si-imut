@@ -5,6 +5,9 @@ namespace App\Observers;
 use App\Models\DailyReportResponse;
 use App\Models\ImutPenilaian;
 use App\Services\Reporting\DailyReportAggregationService;
+use App\Support\CacheKey;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class DailyReportResponseObserver
@@ -24,6 +27,8 @@ class DailyReportResponseObserver
      */
     public function saved(DailyReportResponse $dailyReport): void
     {
+        $this->forgetMonthlyMonitoringCache($dailyReport);
+
         // Skip calculation if the status is still pending (e.g. during creation step).
         // It will be calculated once the compliance_status is finalized and updated.
         if ($dailyReport->compliance_status === 'pending') {
@@ -38,7 +43,18 @@ class DailyReportResponseObserver
      */
     public function deleted(DailyReportResponse $dailyReport): void
     {
+        $this->forgetMonthlyMonitoringCache($dailyReport);
         $this->calculate($dailyReport);
+    }
+
+    protected function forgetMonthlyMonitoringCache(DailyReportResponse $dailyReport): void
+    {
+        if (! $dailyReport->report_date) {
+            return;
+        }
+
+        $month = Carbon::parse($dailyReport->report_date)->format('Y-m');
+        Cache::forget(CacheKey::monitoringImutMonthly($month));
     }
 
     /**

@@ -120,6 +120,11 @@ class AppServiceProvider extends ServiceProvider
             \Filament\Http\Responses\Auth\Contracts\LogoutResponse::class,
             \App\Filament\Responses\Auth\LogoutResponse::class,
         );
+
+        // Register vendor translation namespaces during register() so Filament
+        // PanelProvider::register() resolves custom groups (e.g. filament-navigation)
+        // before Translator caches missing keys.
+        $this->registerTranslationNamespaces();
     }
 
     /**
@@ -130,7 +135,6 @@ class AppServiceProvider extends ServiceProvider
         $this->registerModelPolicies();
         $this->registerSocialiteProviders();
         $this->registerLanguageSwitch();
-        $this->registerTranslationNamespaces();
         $this->registerObservers();
         $this->ensureKaidoSettings();
         $this->validateViteManifest();

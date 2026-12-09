@@ -38,16 +38,36 @@ class TableViewService
         );
 
         if ($entries->isEmpty()) {
+            $fallbackTemplate = $formTemplateId
+                ? \App\Models\FormTemplate::with(['formFields.options', 'imutProfile.imutData'])->find($formTemplateId)
+                : null;
+            $fallbackUnit = $unitKerjaId ? UnitKerja::find($unitKerjaId) : null;
+            $fallbackMetadata = $this->domain->buildMetadata(
+                $unitKerjaId,
+                $period,
+                $startDate,
+                $endDate,
+                $fallbackTemplate,
+                $fallbackUnit
+            );
+
             return [
-                'tableTitle' => 'Data Laporan Harian',
+                'tableTitle' => $fallbackMetadata['imut_data'] ?? 'Data Laporan Harian',
                 'tableDescription' => 'Tidak ada data untuk periode yang dipilih',
-                'tableConfig' => null,
+                'tableConfig' => $fallbackTemplate ? $this->domain->buildTableConfig($fallbackTemplate) : null,
                 'tableData' => [],
-                'metadata' => $this->domain->buildMetadata($unitKerjaId, $period, $startDate, $endDate),
+                'metadata' => $fallbackMetadata,
+                'summary' => [
+                    'total_entries' => 0,
+                    'compliance_entries' => 0,
+                    'non_compliance_entries' => 0,
+                    'valid_entries' => 0,
+                    'validated_entries' => 0,
+                ],
                 'analysis' => '',
                 'recommendations' => '',
                 'user' => $this->domain->getUserInfo($user),
-                'usersByUnit' => [],
+                'usersByUnit' => $this->getUsersByUnit($fallbackUnit),
             ];
         }
 
@@ -85,6 +105,115 @@ class TableViewService
         ];
     }
 
+    /**
+     * Build payload TableView untuk mencetak satu atau banyak unit kerja sekaligus
+     * dengan format laporan identik per unit.
+     *
+     * @param array<int> $unitKerjaIds
+     */
+    public function buildMultiUnitTableViewData(
+        User $user,
+        ?int $formTemplateId,
+        array $unitKerjaIds,
+        string $period,
+        bool $includeEmpty = false
+    ): array {
+        [$year, $month] = explode('-', $period);
+        $date = Carbon::createFromDate((int) $year, (int) $month, 1);
+        $startDate = $date->copy()->startOfMonth()->startOfDay();
+        $endDate = $date->copy()->endOfMonth()->endOfDay();
+
+        $formTemplate = $formTemplateId
+            ? \App\Models\FormTemplate::with(['formFields.options', 'imutProfile.imutData'])->find($formTemplateId)
+            : null;
+
+        if (! $formTemplate) {
+            return [
+                'isMultiUnit' => true,
+                'tableTitle' => 'Data Laporan Harian',
+                'tableDescription' => 'Template indikator tidak ditemukan',
+                'tableConfig' => null,
+                'metadata' => $this->domain->buildMetadata(null, $period, $startDate, $endDate),
+                'user' => $this->domain->getUserInfo($user),
+                'unitsReport' => [],
+            ];
+        }
+
+        $canViewAll = $user->hasAnyRole(['super_admin', 'superadmin', 'admin', 'tim_mutu']) || $user->can('view_all_data_imut::data');
+        if (! $canViewAll) {
+            $userUnitIds = $user->unitKerjas()->pluck('unit_kerja.id')->toArray();
+            $unitKerjaIds = array_values(array_intersect($unitKerjaIds, $userUnitIds));
+        }
+
+        $units = empty($unitKerjaIds)
+            ? collect()
+            : UnitKerja::query()
+                ->whereIn('id', $unitKerjaIds)
+                ->orderBy('unit_name')
+                ->get();
+
+        $entries = $units->isEmpty()
+            ? new Collection()
+            : $this->dailyReportRepository->getTableViewEntriesForUnits(
+                $user,
+                $formTemplateId,
+                $units->pluck('id')->all(),
+                $startDate,
+                $endDate
+            );
+
+        $groupedEntries = $entries->groupBy('unit_kerja_id');
+        $tableConfig = $this->domain->buildTableConfig($formTemplate, $entries);
+        $baseMetadata = $this->domain->buildMetadata(null, $period, $startDate, $endDate, $formTemplate, null);
+
+        $unitsReport = [];
+
+        foreach ($units as $unit) {
+            $grouped = $groupedEntries->get($unit->id);
+            $unitEntries = $grouped ? new Collection($grouped->all()) : new Collection();
+
+            if (! $includeEmpty && $unitEntries->isEmpty() && $entries->isNotEmpty()) {
+                continue;
+            }
+
+            if (! $includeEmpty && $entries->isEmpty()) {
+                continue;
+            }
+
+            $unitTableData = $unitEntries->isNotEmpty()
+                ? $this->domain->transformEntriesToTableData($unitEntries, $formTemplate)
+                : [];
+            $unitMetadata = $this->domain->buildMetadata($unit->id, $period, $startDate, $endDate, $formTemplate, $unit);
+            $unitSummary = $this->domain->buildSummary($unitTableData, $unitEntries, $formTemplate);
+            [$analysis, $recommendations] = $this->buildAnalysis($formTemplate, $unit->id, $startDate, $endDate, $unitEntries);
+
+            $unitsReport[] = [
+                'unit_kerja_id' => $unit->id,
+                'unit_kerja_name' => $unit->unit_name,
+                'tableData' => $unitTableData,
+                'metadata' => $unitMetadata,
+                'summary' => $unitSummary,
+                'analysis' => $analysis,
+                'recommendations' => $recommendations,
+                'usersByUnit' => $this->getUsersByUnit($unit, $unitEntries),
+            ];
+        }
+
+        return [
+            'isMultiUnit' => true,
+            'tableTitle' => $baseMetadata['imut_data'] ?? 'Data Laporan Harian',
+            'tableDescription' => sprintf(
+                'Menampilkan %d unit kerja periode %s',
+                count($unitsReport),
+                $baseMetadata['period_label'] ?? $period
+            ),
+            'tableConfig' => $tableConfig,
+            'metadata' => $baseMetadata,
+            'user' => $this->domain->getUserInfo($user),
+            'unitsReport' => $unitsReport,
+        ];
+    }
+
     protected function buildAnalysis(FormTemplate $formTemplate, ?int $unitKerjaId, Carbon $startDate, Carbon $endDate, Collection $entries): array
     {
         $profileId = $formTemplate->imut_profile_id;
@@ -114,7 +243,7 @@ class TableViewService
         $signatories = $this->signatoryService->pickForUnit($unitKerja, $entries);
         $unitUsers = $signatories['unit_users'];
 
-        $formatUser = function ($user) use ($unitUsers) {
+        $formatUser = function ($user, bool $withTtd = false) {
             if (! $user) {
                 return null;
             }
@@ -124,17 +253,16 @@ class TableViewService
                 'name' => $user->name,
                 'email' => $user->email,
                 'roles' => $user->roles->pluck('name')->toArray(),
-                'ttd_url' => trim($this->signatoryService->getTtdUrl($user) ?? ''),
-                'unit_users' => $unitUsers,
+                'ttd_url' => $withTtd ? trim($this->signatoryService->getTtdUrl($user) ?? '') : '',
             ];
         };
 
         return [
-            'pengumpul_data' => $signatories['pengumpul'] ? [$formatUser($signatories['pengumpul'])] : [],
-            'validator' => $signatories['validator'] ? [$formatUser($signatories['validator'])] : [],
+            'pengumpul_data' => $signatories['pengumpul'] ? [$formatUser($signatories['pengumpul'], true)] : [],
+            'validator' => $signatories['validator'] ? [$formatUser($signatories['validator'], true)] : [],
             'unit_kerja_id' => $unitKerja->id,
             'unit_kerja_name' => $unitKerja->unit_name,
-            'unit_users' => $unitUsers->map($formatUser)->values()->toArray(),
+            'unit_users' => $unitUsers->map(fn ($u) => $formatUser($u, false))->values()->toArray(),
         ];
     }
 }

@@ -18,6 +18,7 @@ use DiogoGPinto\AuthUIEnhancer\AuthUIEnhancerPlugin;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\View\PanelsRenderHook;
@@ -89,9 +90,9 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->middleware([])
             ->navigationGroups([
-                __('filament-navigation::navigation.group.user_access'),
-                __('filament-navigation::navigation.group.quality_indicator'),
-                __('filament-navigation::navigation.group.system_navigation_group'),
+                NavigationGroup::make(fn (): string => __('filament-navigation::navigation.group.user_access')),
+                NavigationGroup::make(fn (): string => __('filament-navigation::navigation.group.quality_indicator')),
+                NavigationGroup::make(fn (): string => __('filament-navigation::navigation.group.system_navigation_group')),
             ])
             ->plugins(
                 $this->getPlugins()
@@ -126,7 +127,7 @@ class AdminPanelProvider extends PanelProvider
             ActivitylogPlugin::make()
                 ->navigationIcon('heroicon-o-clock')
                 ->navigationItem()
-                ->navigationGroup(__('filament-navigation::navigation.group.user_access'))
+                ->navigationGroup(fn (): string => __('filament-navigation::navigation.group.user_access'))
                 ->label('Audit & Activity Logs'),
             AuthUIEnhancerPlugin::make()
                 ->showEmptyPanelOnMobile(false)

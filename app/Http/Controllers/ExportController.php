@@ -36,14 +36,26 @@ class ExportController extends Controller
             $endDate = $date->copy()->endOfMonth()->endOfDay();
 
             // Get template with responses
+            $unitKerjaIds = $this->parseIntArrayParam($request, 'unit_kerja_ids');
+            if ($request->filled('unit_kerja_id')) {
+                $singleUnitId = $request->integer('unit_kerja_id');
+                if ($singleUnitId > 0) {
+                    $unitKerjaIds[] = $singleUnitId;
+                }
+            }
+            $unitKerjaIds = array_values(array_unique($unitKerjaIds));
+            $canViewAll = $user?->hasAnyRole(['super_admin', 'superadmin', 'admin', 'tim_mutu']) || $user?->can('view_all_data_imut::data');
+
             $template = FormTemplate::with([
                 'imutProfile.imutData',
                 'formFields' => fn ($query) => $query->orderBy('order_index'),
                 'formFields.options',
-                'dailyReportResponses' => function ($query) use ($startDate, $endDate, $user) {
-                    $query->whereBetween('report_date', [$startDate, $endDate])
-                        ->when(! $user?->can('view_all_data_imut::data'), fn ($q) => $q->forUserUnits($user))
+                'dailyReportResponses' => function ($query) use ($startDate, $endDate, $user, $unitKerjaIds, $canViewAll) {
+                    $query->whereBetween('report_date', [$startDate->toDateString(), $endDate->toDateString()])
+                        ->when(! $canViewAll, fn ($q) => $q->forUserUnits($user))
+                        ->when(! empty($unitKerjaIds), fn ($q) => $q->whereIn('unit_kerja_id', $unitKerjaIds))
                         ->with(['submittedBy', 'validator', 'unitKerja', 'fieldResponses'])
+                        ->orderBy('unit_kerja_id', 'asc')
                         ->orderBy('report_date', 'asc')
                         ->orderBy('created_at', 'asc');
                 },

@@ -5,6 +5,7 @@ use App\Http\Controllers\DebugController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FallbackController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\PrintMonitoringImutController;
 use App\Http\Controllers\PrintReportController;
 use App\Http\Controllers\TableViewController;
 use App\Http\Controllers\Auth\LogoutController;
@@ -54,6 +55,15 @@ Route::middleware(['web'])->group(function () {
     Route::get('/print/imut-tidak-tercapai', [PrintReportController::class, 'printImutTidakTercapai'])
         ->middleware(['auth'])
         ->name('print.imut-tidak-tercapai');
+
+    // Print Laporan Monitoring IMUT Bulanan (Summary + Detail Multi-Unit)
+    Route::get('/print/monitoring-imut-bulanan', [PrintMonitoringImutController::class, 'show'])
+        ->middleware(['auth'])
+        ->name('print.monitoring-imut-bulanan');
+
+    Route::get('/print/monitoring-imut-bulanan/unit-detail', [PrintMonitoringImutController::class, 'unitDetail'])
+        ->middleware(['auth'])
+        ->name('print.monitoring-imut-bulanan.unit-detail');
 
     // Export Monitoring Route
     Route::get('/export/monitoring/{templateId}', [ExportController::class, 'monitoringExport'])

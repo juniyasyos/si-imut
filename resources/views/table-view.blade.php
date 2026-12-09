@@ -62,6 +62,11 @@
                 page-break-before: always;
                 margin-top: 20px;
             }
+
+            .print-page-break {
+                page-break-after: always;
+                break-after: page;
+            }
         }
 
         @keyframes spin {
@@ -295,7 +300,7 @@
                 <!-- Action Buttons -->
                 <div class="flex items-center gap-3">
 
-                    <a href="{{ url('/siimut/daily-report-entries') }}"
+                    <a href="{{ $returnUrl ?? url('/siimut/daily-report-entries') }}"
                         class="px-5 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 
                        border border-gray-200 rounded-xl 
                        hover:bg-gray-200 transition">
@@ -348,7 +353,29 @@
         </div>
     </div>
 
-    <div class="max-w-full mx-auto bg-white p-6 md:p-8 shadow-xl border border-gray-200 print-container">
+    <!-- Multi-Unit Print Summary Banner -->
+    <div x-show="!loading && !error && isMultiUnit" x-cloak class="no-print max-w-full mx-auto mb-4">
+        <div class="p-3 bg-blue-50 border border-blue-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-sm text-blue-900">
+            <div>
+                <span class="font-semibold">Mode Cetak Multi-Unit:</span>
+                <span x-text="unitsReport.length"></span> unit kerja ditampilkan
+                (<span x-text="metadata.period_label || ''"></span>).
+                Setiap unit dipisahkan halaman saat dicetak.
+            </div>
+        </div>
+    </div>
+
+    <!-- Empty Multi-Unit State -->
+    <div x-show="!loading && !error && renderUnits.length === 0" x-cloak class="max-w-full mx-auto bg-white p-12 shadow-sm border border-gray-200 rounded-lg text-center">
+        <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+        </svg>
+        <p class="mt-4 text-gray-600 font-medium">Tidak ada data laporan harian untuk unit kerja pada periode yang dipilih.</p>
+    </div>
+
+    <template x-for="(unitReport, unitIdx) in renderUnits" :key="'unit-report-' + (unitReport.unit_kerja_id || unitIdx)">
+    <div class="max-w-full mx-auto bg-white p-6 md:p-8 shadow-xl border border-gray-200 print-container"
+        :class="unitIdx < renderUnits.length - 1 ? 'print-page-break mb-10' : ''">
 
         <!-- Header dengan Logo -->
         <div class="report-header border-b-2 border-gray-800 pb-4 mb-6">
@@ -377,8 +404,8 @@
 
             <!-- Document Info Bar -->
             <div class="bg-gray-100 border border-gray-300 rounded px-3 md:px-4 py-2 flex flex-wrap justify-between items-center text-xs gap-2">
-                <div><span class="font-semibold text-gray-700">Unit Kerja:</span> <span class="text-gray-600" x-text="metadata.unit_kerja || '-'"></span></div>
-                <div><span class="font-semibold text-gray-700">Periode:</span> <span class="text-gray-600" x-text="metadata.period_label || '-'"></span></div>
+                <div><span class="font-semibold text-gray-700">Unit Kerja:</span> <span class="text-gray-600" x-text="(unitReport.metadata && unitReport.metadata.unit_kerja) || unitReport.unit_kerja_name || '-'"></span></div>
+                <div><span class="font-semibold text-gray-700">Periode:</span> <span class="text-gray-600" x-text="(unitReport.metadata && unitReport.metadata.period_label) || metadata.period_label || '-'"></span></div>
                 <div><span class="font-semibold text-gray-700">Tanggal Cetak:</span> <span class="text-gray-600" x-text="new Date().toLocaleDateString('id-ID', {day: '2-digit', month: 'long', year: 'numeric'})"></span></div>
             </div>
         </div>
@@ -401,7 +428,7 @@
                 <!-- Field Groups -->
                 <div class="p-2">
                     <div class="grid grid-cols-3 gap-6">
-                        <template x-for="(legend, fieldKey) in tableConfig.legend" :key="'legend-' + fieldKey">
+                        <template x-for="(legend, fieldKey) in tableConfig.legend" :key="'legend-' + unitIdx + '-' + fieldKey">
                             <div class="legend-field-group rounded-lg p-3">
                                 <!-- Field Title -->
                                 <div class="mb-3 pb-2 border-b-2 border-blue-300">
@@ -425,14 +452,14 @@
         </div>
 
         <!-- Dynamic Table -->
-        <div x-show="!loading && !error && tableData.length > 0" class="rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+        <div x-show="!loading && !error && unitReport.tableData && unitReport.tableData.length > 0" class="rounded-lg shadow-sm border border-gray-200 overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full border-collapse text-sm">
                     <!-- Table Header -->
                     <thead>
                         <!-- Row 1: Parent Headers -->
                         <tr class="bg-blue-700">
-                            <template x-for="(header, index) in tableConfig.headers" :key="'parent-' + index">
+                            <template x-for="(header, index) in tableConfig.headers" :key="'parent-' + unitIdx + '-' + index">
                                 <template x-if="isColumnVisible(header)">
                                     <th :colspan="header.children ? visibleChildCount(header) : 1"
                                         :rowspan="header.children ? 1 : (hasMultiLevelHeaders ? 2 : 1)"
@@ -449,7 +476,7 @@
                         <template x-if="hasMultiLevelHeaders">
                             <tr class="bg-blue-600">
                                 <!-- Render flat child headers array - no nested loops to avoid browser reflow -->
-                                <template x-for="(child, idx) in flatChildHeaders" :key="'child-' + idx">
+                                <template x-for="(child, idx) in flatChildHeaders" :key="'child-' + unitIdx + '-' + idx">
                                     <template x-if="displayColumns.includes(child.key)">
                                         <th class="border border-gray-300 px-2 py-1.5 text-center text-xs font-semibold text-white"
                                             :class="child.bgColor || 'bg-blue-600'"
@@ -465,12 +492,12 @@
 
                     <!-- Table Body -->
                     <tbody>
-                        <template x-for="(row, rowIndex) in tableData" :key="'row-' + rowIndex">
+                        <template x-for="(row, rowIndex) in unitReport.tableData" :key="'row-' + unitIdx + '-' + rowIndex">
                             <tr class="hover:bg-gray-50 transition" :class="rowIndex % 2 === 0 ? 'bg-white' : 'bg-gray-50'">
-                                <template x-for="(column, colIndex) in displayColumns" :key="'cell-' + rowIndex + '-' + colIndex">
+                                <template x-for="(column, colIndex) in displayColumns" :key="'cell-' + unitIdx + '-' + rowIndex + '-' + colIndex">
                                     <td class="border border-gray-300 px-2 py-1.5 text-xs"
                                         :class="getCellAlignment(column, row[column])"
-                                        :style="getColumnWidth(column)"
+                                        :style="getColumnWidth(column)">
                                         <span x-html="formatCellValue(row[column], column, row)"></span>
                                     </td>
                                 </template>
@@ -479,7 +506,7 @@
                     </tbody>
 
                     <!-- Summary Row -->
-                    <tfoot x-show="summary && summary.total_entries > 0">
+                    <tfoot x-show="unitReport.summary && unitReport.summary.total_entries > 0">
                         <tr class="bg-slate-100 border-t border-slate-300">
                             <td :colspan="displayColumns.length" class="border border-slate-300 px-4 py-3 text-sm">
                                 <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -487,19 +514,19 @@
                                     <div class="flex items-center gap-3">
                                         <div>
                                             <span class="text-slate-600 font-medium text-xs uppercase tracking-wide">Total Entri Data</span>
-                                            <span class="text-slate-900 font-bold text-lg ml-2" x-text="summary.total_entries"></span>
+                                            <span class="text-slate-900 font-bold text-lg ml-2" x-text="unitReport.summary.total_entries"></span>
                                         </div>
                                     </div>
 
                                     <!-- Compliance Data Section -->
-                                    <div x-show="summary.compliance_entries !== undefined" class="flex items-center gap-3">
+                                    <div x-show="unitReport.summary.compliance_entries !== undefined" class="flex items-center gap-3">
                                         <div>
                                             <span class="text-slate-600 font-medium text-xs uppercase tracking-wide">Jumlah Data Sesuai/Patuh</span>
-                                            <span class="font-bold text-lg ml-2 text-green-700" x-text="summary.compliance_entries"></span>
+                                            <span class="font-bold text-lg ml-2 text-green-700" x-text="unitReport.summary.compliance_entries"></span>
                                             <span class="text-xs text-slate-500 ml-2">
-                                                (<span class="text-green-600 font-semibold" x-text="summary.compliance_entries"></span> sesuai,
-                                                <span class="text-red-600 font-semibold" x-text="summary.non_compliance_entries"></span> tidak sesuai,
-                                                dari <span class="text-slate-700 font-semibold" x-text="summary.total_entries"></span> total)
+                                                (<span class="text-green-600 font-semibold" x-text="unitReport.summary.compliance_entries"></span> sesuai,
+                                                <span class="text-red-600 font-semibold" x-text="unitReport.summary.non_compliance_entries"></span> tidak sesuai,
+                                                dari <span class="text-slate-700 font-semibold" x-text="unitReport.summary.total_entries"></span> total)
                                             </span>
                                         </div>
                                     </div>
@@ -512,7 +539,7 @@
         </div>
 
         <!-- No Data State -->
-        <div x-show="!loading && !error && tableData.length === 0" class="rounded-lg shadow-sm border border-gray-200 p-12 text-center">
+        <div x-show="!loading && !error && (!unitReport.tableData || unitReport.tableData.length === 0)" class="rounded-lg shadow-sm border border-gray-200 p-12 text-center">
             <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
             </svg>
@@ -534,12 +561,12 @@
 
                     <!-- Calculation Result -->
                     <div class="mt-3 text-sm text-gray-700">
-                        VALIDASI = <span x-text="summary.valid_entries || 0"></span>/<span x-text="summary.validated_entries || 0"></span> X 100% = <span class="font-semibold" x-text="summary.validated_entries > 0 ? ((summary.valid_entries / summary.validated_entries) * 100).toFixed(2) + '%' : 'N/A'"></span>
+                        VALIDASI = <span x-text="unitReport.summary.valid_entries || 0"></span>/<span x-text="unitReport.summary.validated_entries || 0"></span> X 100% = <span class="font-semibold" x-text="unitReport.summary.validated_entries > 0 ? ((unitReport.summary.valid_entries / unitReport.summary.validated_entries) * 100).toFixed(2) + '%' : 'N/A'"></span>
                     </div>
 
                     <!-- Interpretation -->
                     <div class="text-center text-sm text-gray-700 mt-1">
-                        Dari <span class="font-semibold" x-text="summary.validated_entries || 0"></span> data yang telah divalidasi, sebanyak <span class="font-semibold" x-text="summary.valid_entries || 0"></span> data menunjukkan hasil yang valid dengan tingkat validasi <span class="font-semibold" x-text="summary.validated_entries > 0 ? ((summary.valid_entries / summary.validated_entries) * 100).toFixed(2) + '%' : 'N/A'"></span>
+                        Dari <span class="font-semibold" x-text="unitReport.summary.validated_entries || 0"></span> data yang telah divalidasi, sebanyak <span class="font-semibold" x-text="unitReport.summary.valid_entries || 0"></span> data menunjukkan hasil yang valid dengan tingkat validasi <span class="font-semibold" x-text="unitReport.summary.validated_entries > 0 ? ((unitReport.summary.valid_entries / unitReport.summary.validated_entries) * 100).toFixed(2) + '%' : 'N/A'"></span>
                     </div>
                 </div>
             </div>
@@ -554,9 +581,9 @@
                                 Analisis
                             </td>
                             <td class="px-4 py-3 text-gray-800">
-                                <div x-show="analysis && analysis.trim() !== ''" x-text="analysis"></div>
-                                <div x-show="!analysis && summary.total_entries > 0" x-text="getAnalysisText()"></div>
-                                <div x-show="summary.total_entries === 0">
+                                <div x-show="unitReport.analysis && unitReport.analysis.trim() !== ''" x-text="unitReport.analysis"></div>
+                                <div x-show="!unitReport.analysis && unitReport.summary.total_entries > 0" x-text="getAnalysisText(unitReport)"></div>
+                                <div x-show="!unitReport.analysis && (!unitReport.summary || unitReport.summary.total_entries === 0)">
                                     Tidak ada data untuk periode yang dipilih.
                                 </div>
                             </td>
@@ -568,8 +595,8 @@
                                 Rekomendasi
                             </td>
                             <td class="px-4 py-3 text-gray-800">
-                                <div x-show="recommendations && recommendations.trim() !== ''" x-text="recommendations"></div>
-                                <div x-show="!recommendations" x-text="getRecommendationText()"></div>
+                                <div x-show="unitReport.recommendations && unitReport.recommendations.trim() !== ''" x-text="unitReport.recommendations"></div>
+                                <div x-show="!unitReport.recommendations" x-text="getRecommendationText(unitReport)"></div>
                             </td>
                         </tr>
                     </tbody>
@@ -580,10 +607,11 @@
 
         <!-- Footer & Signature -->
         <x-report-footer-data-collector-alpine
-            :leftUsersAlpine="'usersByUnit.pengumpul_data'"
-            :rightUsersAlpine="'usersByUnit.validator'"
+            :leftUsersAlpine="'unitReport.usersByUnit.pengumpul_data'"
+            :rightUsersAlpine="'unitReport.usersByUnit.validator'"
             :marginTop="'mt-8'" />
     </div>
+    </template>
 
     <script>
         function dynamicTable() {
@@ -606,6 +634,25 @@
                 recommendations: '',
                 userData: null,
                 usersByUnit: {},
+                isMultiUnit: false,
+                unitsReport: [],
+
+                get renderUnits() {
+                    if (this.isMultiUnit) {
+                        return this.unitsReport || [];
+                    }
+
+                    return [{
+                        unit_kerja_id: this.metadata?.unit_kerja_id || 0,
+                        unit_kerja_name: this.metadata?.unit_kerja || '-',
+                        tableData: this.tableData || [],
+                        metadata: this.metadata || {},
+                        summary: this.summary || {},
+                        analysis: this.analysis || '',
+                        recommendations: this.recommendations || '',
+                        usersByUnit: this.usersByUnit || { pengumpul_data: [], validator: [] },
+                    }];
+                },
                 // state for controlling column visibility
                 allColumns: [], // array of { key, label, parent_label?, full_label? }
                 showColumns: {}, // map key -> boolean
@@ -633,12 +680,22 @@
 
                 getUrlParams() {
                     const params = new URLSearchParams(window.location.search);
-                    return {
+                    const result = {
                         form_template_id: params.get('form_template_id'),
                         unit_kerja_id: params.get('unit_kerja_id'),
+                        unit_kerja_ids: params.get('unit_kerja_ids'),
+                        all_units: params.get('all_units'),
+                        include_empty: params.get('include_empty'),
                         imut_profile_id: params.get('imut_profile_id'),
                         period: params.get('period') || new Date().toISOString().slice(0, 7),
                     };
+
+                    const arrayUnitIds = params.getAll('unit_kerja_ids[]');
+                    if (arrayUnitIds && arrayUnitIds.length > 0 && !result.unit_kerja_ids) {
+                        result.unit_kerja_ids = arrayUnitIds.join(',');
+                    }
+
+                    return result;
                 },
 
                 async fetchData() {
@@ -669,15 +726,14 @@
                         const jsonData = await response.json();
 
                         // Set metadata
+                        this.isMultiUnit = Boolean(jsonData.isMultiUnit);
+                        this.unitsReport = jsonData.unitsReport || [];
                         this.metadata = jsonData.metadata || {};
                         this.summary = jsonData.summary || {};
                         this.analysis = jsonData.analysis || '';
                         this.recommendations = jsonData.recommendations || '';
                         this.userData = jsonData.user || null;
                         this.usersByUnit = jsonData.usersByUnit || {};
-
-                        // DEBUG: tunjukkan runtime usersByUnit (mempermudah verifikasi TTD pada client)
-                        console.log('usersByUnit (runtime):', this.usersByUnit);
 
                         // Set table config
                         if (jsonData.tableConfig && jsonData.tableConfig.headers) {
@@ -700,8 +756,13 @@
                         this.tableData = jsonData.tableData || [];
 
                         // Auto-detect columns if no config but have data
-                        if (this.displayColumns.length === 0 && this.tableData.length > 0) {
-                            this.displayColumns = Object.keys(this.tableData[0]);
+                        if (this.displayColumns.length === 0) {
+                            const sampleRows = this.isMultiUnit
+                                ? ((this.unitsReport.find(u => u.tableData && u.tableData.length > 0) || {}).tableData || [])
+                                : this.tableData;
+                            if (sampleRows.length > 0) {
+                                this.displayColumns = Object.keys(sampleRows[0]);
+                            }
                         }
 
                         // Set title and description
@@ -1025,26 +1086,29 @@
                     return value;
                 },
 
-                getAnalysisText() {
-                    if (this.summary.total_entries === 0) {
+                getAnalysisText(unitReport = null) {
+                    const summary = unitReport?.summary || this.summary || {};
+                    const metadata = unitReport?.metadata || this.metadata || {};
+                    if (!summary.total_entries) {
                         return 'Tidak ada data untuk periode yang dipilih.';
                     }
-                    const compliance = this.summary.validation_compliance !== undefined ? this.summary.validation_compliance + '%' : '0%';
-                    const period = this.metadata.period_label || 'periode ini';
-                    return `Capaian indikator angka Waktu Lapor Hasil Tes Kritis laboratorium pada bulan ${period} sesuai standar yaitu sebesar ${compliance}.`;
+                    const compliance = summary.validation_compliance !== undefined ? summary.validation_compliance + '%' : '0%';
+                    const period = metadata.period_label || 'periode ini';
+                    return `Capaian indikator pada bulan ${period} sebesar ${compliance}.`;
                 },
 
-                getRecommendationText() {
-                    if (this.summary.total_entries === 0) {
+                getRecommendationText(unitReport = null) {
+                    const summary = unitReport?.summary || this.summary || {};
+                    if (!summary.total_entries) {
                         return 'Tidak ada rekomendasi - data kosong';
                     }
 
-                    const compliance = this.summary.validation_compliance || 0;
+                    const compliance = summary.validation_compliance || 0;
 
                     if (compliance >= 80) {
-                        return 'Tetap melakukan monitoring waktu lapor tes kritis laboratorium ≤ 30 menit kepada seluruh staf';
+                        return 'Pertahankan kepatuhan pengisian dan pelaporan indikator mutu sesuai standar.';
                     } else if (compliance > 0) {
-                        return 'Perlu peningkatan monitoring waktu lapor tes kritis laboratorium agar mencapai target ≤ 30 menit dan meningkatkan kepatuhan ke standar';
+                        return 'Perlu peningkatan monitoring dan evaluasi kepatuhan pengisian indikator mutu agar mencapai standar.';
                     } else {
                         return 'Tidak ada rekomendasi - data kosong';
                     }

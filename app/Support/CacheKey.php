@@ -332,6 +332,11 @@ final class CacheKey
         return "monitoring_templates_all:{$unitKerjaHash}";
     }
 
+    public static function monitoringImutMonthly(string $month): string
+    {
+        return "monitoring:imut_monthly:{$month}";
+    }
+
     public static function imutCapaianUnitKerjaWidget(array $filters): string
     {
         return 'imut_capaian_unit_kerja_' . md5(serialize($filters));
