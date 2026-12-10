@@ -443,4 +443,69 @@ class MonitoringExportTest extends TestCase
             @unlink($tmpPath);
         }
     }
+
+    public function test_monitoring_export_route_supports_comma_separated_unit_kerja_ids(): void
+    {
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureUserIsActive::class);
+
+        $unitA = UnitKerja::factory()->create(['unit_name' => 'IGD']);
+        $unitB = UnitKerja::factory()->create(['unit_name' => 'ICU']);
+        $unitC = UnitKerja::factory()->create(['unit_name' => 'Poli']);
+
+        $user = User::factory()->create(['name' => 'Tim Mutu', 'status' => 'active']);
+        $user->givePermissionTo('view_all_data_imut::data');
+
+        $imutData = ImutData::factory()->create(['title' => 'Audit Multi Unit']);
+        $profile = ImutProfile::factory()->create(['imut_data_id' => $imutData->id]);
+        $template = FormTemplate::factory()->create(['imut_profile_id' => $profile->id]);
+
+        $field = EnhancedFormField::create([
+            'form_template_id' => $template->id,
+            'field_key' => 'catatan',
+            'field_label' => 'Catatan',
+            'field_type' => 'text',
+            'order_index' => 1,
+        ]);
+
+        foreach ([$unitA, $unitB, $unitC] as $unit) {
+            $report = DailyReportResponse::create([
+                'form_template_id' => $template->id,
+                'unit_kerja_id' => $unit->id,
+                'submitted_by' => $user->id,
+                'report_date' => '2026-07-16',
+                'total_score' => 100,
+                'compliance_status' => true,
+                'validation_status' => 'valid',
+            ]);
+
+            FieldResponse::create([
+                'daily_report_response_id' => $report->id,
+                'form_field_id' => $field->id,
+                'field_value' => ['OK ' . $unit->unit_name],
+                'compliance_score' => 100,
+            ]);
+        }
+
+        $response = $this->actingAs($user)->get(route('export.monitoring', ['templateId' => $template->id]) . '?' . http_build_query([
+            'month' => '2026-07',
+            'unit_kerja_ids' => "{$unitA->id},{$unitB->id}",
+        ]));
+
+        $response->assertOk();
+        $binary = $response->getFile()->getContent();
+        $tmpPath = tempnam(sys_get_temp_dir(), 'mon_multi_') . '.xlsx';
+        file_put_contents($tmpPath, $binary);
+
+        try {
+            $sheet = IOFactory::load($tmpPath)->getActiveSheet();
+            $rows = $sheet->toArray(null, true, false, false);
+
+            $this->assertCount(3, $rows);
+            $exportedUnits = [$rows[1][1], $rows[2][1]];
+            sort($exportedUnits);
+            $this->assertSame(['ICU', 'IGD'], $exportedUnits);
+        } finally {
+            @unlink($tmpPath);
+        }
+    }
 }

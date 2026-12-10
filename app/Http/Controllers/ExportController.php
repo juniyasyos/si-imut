@@ -201,7 +201,20 @@ class ExportController extends Controller
      */
     protected function parseIntArrayParam(Request $request, string $key): array
     {
-        return array_values(array_filter(array_map('intval', (array) $request->query($key, []))));
+        $raw = $request->query($key, []);
+        $items = is_string($raw) ? explode(',', $raw) : (array) $raw;
+
+        $ids = [];
+        foreach ($items as $item) {
+            foreach (explode(',', (string) $item) as $part) {
+                $id = (int) trim($part);
+                if ($id > 0) {
+                    $ids[] = $id;
+                }
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**
