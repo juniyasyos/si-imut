@@ -414,7 +414,6 @@
                                         </td>
                                         <td class="px-4 py-3 text-center text-xs">
                                             <span class="text-green-600 dark:text-green-400 font-semibold">{{ $unit['valid_count'] }}V</span> /
-                                            <span class="text-amber-600 dark:text-amber-400 font-semibold">{{ $unit['pending_count'] }}P</span> /
                                             <span class="text-red-600 dark:text-red-400 font-semibold">{{ $unit['invalid_count'] }}I</span>
                                         </td>
                                         <td class="px-4 py-3 text-right">

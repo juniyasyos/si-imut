@@ -468,7 +468,7 @@
                     <th style="width: 11%;">Total (D)</th>
                     <th style="width: 11%;">Capaian (%)</th>
                     <th style="width: 15%;">Status Standar</th>
-                    <th style="width: 15%;">Validasi (V / P / I)</th>
+                    <th style="width: 15%;">Validasi (V / I)</th>
                 </tr>
             </thead>
             <tbody>
@@ -497,7 +497,6 @@
                         </td>
                         <td style="text-align: center; font-size: 8pt;">
                             <span style="color: #166534; font-weight: 700;">{{ $unit['valid_count'] }}</span> /
-                            <span style="color: #b45309; font-weight: 700;">{{ $unit['pending_count'] }}</span> /
                             <span style="color: #991b1b; font-weight: 700;">{{ $unit['invalid_count'] }}</span>
                         </td>
                     </tr>
