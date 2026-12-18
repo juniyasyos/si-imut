@@ -99,11 +99,13 @@ class FormSchemaBuilder
                                     DatePicker::make('valid_from')
                                         ->label('Berlaku Mulai')
                                         ->native(false)
+                                        ->format('Y-m-d')
+                                        ->formatStateUsing(fn($state) => filled($state) ? Carbon::parse($state)->toDateString() : null)
                                         ->required()
                                         ->default(now()->toDateString())
                                         ->helperText('Tanggal form daily report ini mulai berlaku')
-                                        ->minDate(fn(?Model $record) => self::resolveRelatedProfile($record)?->valid_from)
-                                        ->maxDate(fn(?Model $record) => self::resolveRelatedProfile($record)?->valid_until)
+                                        ->minDate(fn(?Model $record) => self::resolveRelatedProfile($record)?->valid_from?->copy()->startOfDay())
+                                        ->maxDate(fn(?Model $record) => self::resolveRelatedProfile($record)?->valid_until?->copy()->endOfDay())
                                         ->reactive()
                                         ->afterStateUpdated(function ($state, \Filament\Forms\Set $set, \Filament\Forms\Get $get, ?Model $record) {
                                             self::validateValidityWindow($state, $get('valid_until'), $record);
@@ -112,8 +114,10 @@ class FormSchemaBuilder
                                     DatePicker::make('valid_until')
                                         ->label('Berlaku Sampai')
                                         ->native(false)
-                                        ->minDate(fn(?Model $record) => self::resolveRelatedProfile($record)?->valid_from)
-                                        ->maxDate(fn(?Model $record) => self::resolveRelatedProfile($record)?->valid_until)
+                                        ->format('Y-m-d')
+                                        ->formatStateUsing(fn($state) => filled($state) ? Carbon::parse($state)->toDateString() : null)
+                                        ->minDate(fn(?Model $record) => self::resolveRelatedProfile($record)?->valid_from?->copy()->startOfDay())
+                                        ->maxDate(fn(?Model $record) => self::resolveRelatedProfile($record)?->valid_until?->copy()->endOfDay())
                                         ->reactive()
                                         ->afterOrEqual('valid_from')
                                         ->afterStateUpdated(function ($state, \Filament\Forms\Set $set, \Filament\Forms\Get $get, ?Model $record) {
