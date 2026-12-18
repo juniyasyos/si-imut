@@ -24,10 +24,11 @@ class FormPersistenceRepository implements FormPersistenceRepositoryInterface
             'imut_profile_id' => $record->id,
             'version' => $data['version'] ?? 'v1.0',
             'is_active' => true,
-            'valid_from' => $data['valid_from'] ?? now()->toDateString(),
+            'valid_from' => $data['valid_from'] ?? $record->valid_from?->toDateString() ?? now()->toDateString(),
+            'valid_until' => $data['valid_until'] ?? null,
             'created_by_user_id' => $data['created_by_user_id'] ?? auth()->id(),
             'title' => $data['title'],
-            'description' => $data['description'],
+            'description' => $data['description'] ?? null,
             'compliance_method' => $data['compliance_method'] ?? 'auto_calculate',
             'auto_fail_on_critical' => $data['auto_fail_on_critical'] ?? false,
         ]);

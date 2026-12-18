@@ -119,6 +119,10 @@ class ImutProfileObserver
                 $this->createDefaultYesNoTemplate($imutProfile);
                 Log::info("Default FormTemplate created for ImutProfile {$imutProfile->id}");
             }
+
+            $imutProfile->unsetRelation('activeFormTemplate');
+            $imutProfile->unsetRelation('latestFormTemplate');
+            $imutProfile->unsetRelation('formTemplates');
         } catch (\Exception $e) {
             Log::error("Failed to create FormTemplate for ImutProfile {$imutProfile->id}", [
                 'error' => $e->getMessage(),
@@ -248,6 +252,10 @@ class ImutProfileObserver
         // Create FormTemplate
         $formTemplate = FormTemplate::create([
             'imut_profile_id' => $imutProfile->id,
+            'is_active' => true,
+            'valid_from' => $imutProfile->valid_from?->toDateString() ?? now()->toDateString(),
+            'valid_until' => $imutProfile->valid_until?->toDateString(),
+            'created_by_user_id' => auth()->id(),
             'title' => $templateData['title'],
             'description' => $templateData['description'] ?? "Template untuk {$imutProfile->imutData->title}",
             'compliance_method' => $templateData['compliance_method'] ?? 'auto_calculate',
@@ -300,6 +308,10 @@ class ImutProfileObserver
         // Create FormTemplate
         $formTemplate = FormTemplate::create([
             'imut_profile_id' => $imutProfile->id,
+            'is_active' => true,
+            'valid_from' => $imutProfile->valid_from?->toDateString() ?? now()->toDateString(),
+            'valid_until' => $imutProfile->valid_until?->toDateString(),
+            'created_by_user_id' => auth()->id(),
             'title' => "Form {$imutProfile->imutData->title} - {$imutProfile->version}",
             'description' => "Template default untuk {$imutProfile->imutData->title} versi {$imutProfile->version} dengan pilihan Ya/Tidak",
             'compliance_method' => 'auto_calculate',

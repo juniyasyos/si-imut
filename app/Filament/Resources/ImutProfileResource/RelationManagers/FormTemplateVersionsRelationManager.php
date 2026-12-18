@@ -101,7 +101,8 @@ class FormTemplateVersionsRelationManager extends RelationManager
                     ->url(fn($livewire) => ImutDataResource::getUrl('manage-form-builder', [
                         'imutDataSlug' => $livewire->ownerRecord->imutData->slug,
                         'record' => $livewire->ownerRecord->slug,
-                        'templateId' => $livewire->ownerRecord->activeFormTemplate?->id,
+                        'templateId' => $livewire->ownerRecord->activeFormTemplate?->id
+                            ?? $livewire->ownerRecord->latestFormTemplate?->id,
                     ])),
 
                 Action::make('create_from_latest')

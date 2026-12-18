@@ -72,6 +72,11 @@ class FormPersistenceService
             ? $data['valid_until']
             : ($formTemplate->valid_until ? Carbon::parse($formTemplate->valid_until)->toDateString() : null);
 
+        $this->validateDateWindowForProfile($profile, $validFrom, $validUntil);
+    }
+
+    private function validateDateWindowForProfile(ImutProfile $profile, ?string $validFrom, ?string $validUntil): void
+    {
         if (blank($validFrom)) {
             throw new \InvalidArgumentException('Tanggal berlaku mulai wajib diisi.');
         }
@@ -113,6 +118,20 @@ class FormPersistenceService
         $complianceMethod = $data['compliance_method'] ?? 'auto_calculate';
         $autoFailOnCritical = $data['auto_fail_on_critical'] ?? false;
 
+        $validFrom = $data['valid_from']
+            ?? ($formTemplate?->valid_from ? Carbon::parse($formTemplate->valid_from)->toDateString() : null)
+            ?? ($record->valid_from ? Carbon::parse($record->valid_from)->toDateString() : now()->toDateString());
+
+        $validUntil = array_key_exists('valid_until', $data)
+            ? $data['valid_until']
+            : ($formTemplate?->valid_until
+                ? Carbon::parse($formTemplate->valid_until)->toDateString()
+                : ($record->valid_until ? Carbon::parse($record->valid_until)->toDateString() : null));
+
+        $this->validateDateWindowForProfile($record, $validFrom, $validUntil);
+
+        $normalizedValidUntil = blank($validUntil) ? null : $validUntil;
+
         if ($formTemplate) {
             // If the payload doesn't include the values, keep existing template values
             $complianceMethod = $data['compliance_method'] ?? $formTemplate->compliance_method ?? $complianceMethod;
@@ -121,7 +140,9 @@ class FormPersistenceService
             // Update existing active form template (or promote latest template to active)
             $this->repository->updateTemplate($formTemplate, [
                 'title' => $data['title'],
-                'description' => $data['description'],
+                'description' => $data['description'] ?? null,
+                'valid_from' => $validFrom,
+                'valid_until' => $normalizedValidUntil,
                 'compliance_method' => $complianceMethod,
                 'auto_fail_on_critical' => $autoFailOnCritical,
                 'is_active' => true,
@@ -131,7 +152,9 @@ class FormPersistenceService
             try {
                 $formTemplate = $this->repository->createActiveTemplate($record, [
                     'title' => $data['title'],
-                    'description' => $data['description'],
+                    'description' => $data['description'] ?? null,
+                    'valid_from' => $validFrom,
+                    'valid_until' => $normalizedValidUntil,
                     'compliance_method' => $complianceMethod,
                     'auto_fail_on_critical' => $autoFailOnCritical,
                 ]);
@@ -151,7 +174,9 @@ class FormPersistenceService
 
                     $this->repository->updateTemplate($formTemplate, [
                         'title' => $data['title'],
-                        'description' => $data['description'],
+                        'description' => $data['description'] ?? null,
+                        'valid_from' => $validFrom,
+                        'valid_until' => $normalizedValidUntil,
                         'compliance_method' => $complianceMethod,
                         'auto_fail_on_critical' => $autoFailOnCritical,
                         'is_active' => true,

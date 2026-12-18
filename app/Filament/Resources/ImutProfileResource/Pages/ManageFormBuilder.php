@@ -70,9 +70,10 @@ class ManageFormBuilder extends Page implements HasForms
             $this->selectedTemplateId = $requestedTemplateId;
         }
 
-        // Fallback to active template if not found or not specified
+        // Fallback to active template, then latest template if not found or not specified
         if (!$this->formTemplate) {
-            $this->formTemplate = $record->activeFormTemplate?->load(['imutProfile.imutData', 'formFields.options']);
+            $this->formTemplate = ($record->activeFormTemplate ?? $record->latestFormTemplate)
+                ?->load(['imutProfile.imutData', 'formFields.options']);
             $this->selectedTemplateId = $this->formTemplate?->id;
         }
 
@@ -80,6 +81,13 @@ class ManageFormBuilder extends Page implements HasForms
         $formDataService = new FormDataService();
         $profileForData = $this->record ?? $this->formTemplate?->imutProfile;
         $this->data = $formDataService->loadFormData($profileForData, $this->selectedTemplateId);
+
+        // Prefill default validity window from profile when creating a brand-new template
+        if (!$this->formTemplate && $profileForData) {
+            $this->data['valid_from'] ??= $profileForData->valid_from?->toDateString();
+            $this->data['valid_until'] ??= $profileForData->valid_until?->toDateString();
+        }
+
         $this->form->fill($this->data);
 
         // Check if selected template has existing responses
@@ -243,6 +251,22 @@ class ManageFormBuilder extends Page implements HasForms
                 // Calculate compliance for the profile
                 $profileForAction = $this->record ?? $this->formTemplate?->imutProfile;
                 $formPersistenceService->calculateAndUpdateCompliance($profileForAction);
+            } elseif ($this->record) {
+                // Create initial form template for profile that does not have one yet
+                $formPersistenceService->saveFormData($this->record, $data);
+                $this->record->refresh();
+
+                $this->formTemplate = ($this->record->activeFormTemplate ?? $this->record->latestFormTemplate)
+                    ?->load(['imutProfile.imutData', 'formFields.options']);
+                $this->selectedTemplateId = $this->formTemplate?->id;
+
+                if ($this->formTemplate) {
+                    \Illuminate\Support\Facades\Cache::forget(\App\Support\CacheKey::formTemplateData($this->formTemplate->id));
+                }
+
+                $formPersistenceService->calculateAndUpdateCompliance($this->record);
+            } else {
+                throw new \RuntimeException('Profil IMUT tidak ditemukan untuk menyimpan form.');
             }
 
             DB::commit();
@@ -283,6 +307,18 @@ class ManageFormBuilder extends Page implements HasForms
                 \Illuminate\Support\Facades\Cache::forget(\App\Support\CacheKey::formTemplateData($this->formTemplate->id));
                 $profileForAction = $this->record ?? $this->formTemplate?->imutProfile;
                 $formPersistenceService->calculateAndUpdateCompliance($profileForAction);
+            } elseif ($this->record) {
+                $formPersistenceService->saveFormData($this->record, $data);
+                $this->record->refresh();
+                $this->formTemplate = ($this->record->activeFormTemplate ?? $this->record->latestFormTemplate)
+                    ?->load(['imutProfile.imutData', 'formFields.options']);
+                $this->selectedTemplateId = $this->formTemplate?->id;
+
+                if ($this->formTemplate) {
+                    \Illuminate\Support\Facades\Cache::forget(\App\Support\CacheKey::formTemplateData($this->formTemplate->id));
+                }
+
+                $formPersistenceService->calculateAndUpdateCompliance($this->record);
             }
 
             DB::commit();
