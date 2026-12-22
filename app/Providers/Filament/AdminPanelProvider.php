@@ -46,7 +46,7 @@ class AdminPanelProvider extends PanelProvider
     public function panel(Panel $panel): Panel
     {
         // Check if SSO is enabled
-        $ssoEnabled = config('iam.enabled', false) || env('USE_SSO', false);
+        $ssoEnabled = (bool) config('nexaid.enabled', false);
 
         $panel = $panel
             ->default()

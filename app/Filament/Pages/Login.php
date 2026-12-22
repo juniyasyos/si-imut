@@ -29,9 +29,10 @@ class Login extends BaseLogin
 
         // If SSO is enabled, redirect to SSO login route immediately
         // This prevents any custom login form from being rendered
-        $ssoEnabled = config('iam.enabled', false) || env('USE_SSO', false);
+        $ssoEnabled = config('nexaid.enabled', false) || config('iam.enabled', false) || env('USE_SSO', false);
         if ($ssoEnabled) {
-            $this->redirect(route('sso.login'), navigate: false);
+            $loginRoute = \Illuminate\Support\Facades\Route::has('nexaid.login') ? 'nexaid.login' : 'sso.login';
+            $this->redirect(route($loginRoute), navigate: false);
             return;
         }
 
@@ -49,9 +50,10 @@ class Login extends BaseLogin
     {
         // Prevent custom login if SSO is enabled
         // This is a safeguard in case form submission happens despite redirect
-        $ssoEnabled = config('iam.enabled', false) || env('USE_SSO', false);
+        $ssoEnabled = config('nexaid.enabled', false) || config('iam.enabled', false) || env('USE_SSO', false);
         if ($ssoEnabled) {
-            return $this->redirect(route('sso.login'), navigate: false);
+            $loginRoute = \Illuminate\Support\Facades\Route::has('nexaid.login') ? 'nexaid.login' : 'sso.login';
+            return $this->redirect(route($loginRoute), navigate: false);
         }
 
         try {

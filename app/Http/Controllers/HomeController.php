@@ -10,10 +10,10 @@ class HomeController extends Controller
             return redirect('/siimut');
         }
 
-        $ssoEnabled = config('iam.enabled', false) || env('USE_SSO', false);
+        $ssoEnabled = config('nexaid.enabled', false) || config('iam.enabled', false) || env('USE_SSO', false);
 
         if ($ssoEnabled) {
-            return redirect()->route('sso.login');
+            return redirect()->route(\Route::has('nexaid.login') ? 'nexaid.login' : 'sso.login');
         }
 
         return redirect('/siimut/login');

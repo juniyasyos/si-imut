@@ -19,8 +19,7 @@ class RedirectIfSsoDisabled
      */
     public function handle(Request $request, Closure $next): Response
     {
-        // Check if SSO is enabled
-        $ssoEnabled = config('iam.enabled', false) || env('USE_SSO', false);
+        $ssoEnabled = (bool) config('nexaid.enabled', false);
 
         // If SSO is disabled (development mode) and user is trying to access SSO routes
         if (!$ssoEnabled) {

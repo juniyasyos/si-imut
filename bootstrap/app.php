@@ -20,23 +20,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(\App\Http\Middleware\EnsureUserIsActive::class);
         $middleware->append(\Bepsvpt\SecureHeaders\SecureHeadersMiddleware::class);
 
-        // IAM/SSO token verification middleware - check and refresh token on every web request
-        $middleware->web(\Juniyasyos\IamClient\Http\Middleware\VerifyIamToken::class);
-        $middleware->web(\Juniyasyos\IamClient\Http\Middleware\EnforceSessionTimeout::class);
-
-        // Configure authentication redirects based on IAM/SSO mode
+        // Configure authentication redirects based on NexaID v2 PKCE mode
         $middleware->redirectGuestsTo(function () {
-            // Check if IAM/SSO is enabled
-            if (config('iam.enabled', false) || env('USE_SSO', false)) {
-                return route('sso.login');
+            if (config('nexaid.enabled', false)) {
+                return route('nexaid.login');
             }
 
-            // Check if Filament login exists
             if (\Illuminate\Support\Facades\Route::has('filament.siimut.auth.login')) {
                 return route('filament.siimut.auth.login');
             }
 
-            // Fallback to sso login path (safe even if route not registered)
             return '/sso/login';
         });
     })

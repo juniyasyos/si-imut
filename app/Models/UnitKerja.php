@@ -3,8 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Juniyasyos\IamClient\Models\UnitKerja as IamUnitKerja;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Juniyasyos\FilamentMediaManager\Models\Folder;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -23,9 +24,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Folder|null $folder
  * @property-read \App\Models\LaporanImut|null $laporanImut
  */
-class UnitKerja extends IamUnitKerja
+class UnitKerja extends Model
 {
-    use HasFactory, LogsActivity, HasUniqueWithSoftDeletes;
+    use HasFactory, LogsActivity, HasUniqueWithSoftDeletes, SoftDeletes;
+
+    protected $table = 'unit_kerja';
+
+    protected $fillable = [
+        'unit_name',
+        'description',
+        'slug',
+    ];
 
 
 

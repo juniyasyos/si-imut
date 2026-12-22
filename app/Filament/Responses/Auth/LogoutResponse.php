@@ -25,26 +25,50 @@ class LogoutResponse implements LogoutResponseContract
      */
     public function toResponse($request): RedirectResponse | Redirector
     {
-        // check both config and .env because the repo historically uses either
+        if (config('nexaid.enabled', false)) {
+            $refreshToken = $request->session()->get('nexaid.refresh_token');
+            if (is_string($refreshToken) && $refreshToken !== '' && class_exists(\NexaId\Client\Services\OidcPkceClient::class)) {
+                try {
+                    app(\NexaId\Client\Services\OidcPkceClient::class)->revokeToken($refreshToken, 'refresh_token');
+                } catch (\Throwable) {
+                    // Best-effort revocation; local logout already completed
+                }
+            }
+
+            $postLogoutUrl = (string) config('nexaid.post_logout_redirect_uri', '');
+            if ((bool) config('nexaid.global_logout', false)) {
+                $issuer = rtrim((string) config('nexaid.issuer', ''), '/');
+                if ($issuer !== '') {
+                    $params = array_filter([
+                        'client_id' => (string) config('nexaid.client_id', ''),
+                        'post_logout_redirect_uri' => $postLogoutUrl,
+                    ], static fn (string $v): bool => $v !== '');
+
+                    $query = $params !== [] ? '?' . http_build_query($params) : '';
+
+                    return redirect()->away($issuer . '/oauth2/logout' . $query);
+                }
+            }
+
+            if ($postLogoutUrl !== '') {
+                return redirect()->away($postLogoutUrl);
+            }
+
+            return redirect('/');
+        }
+
+        // Legacy v1 IAM fallback
         $ssoEnabled = config('iam.enabled', false) || env('USE_SSO', false);
 
         if ($ssoEnabled) {
-            // the route name is defined by the IAM client package
             Log::info('SSO logout: redirecting to IAM logout route');
             if (\Route::has('iam.iam.logout')) {
                 return redirect()->route('iam.iam.logout');
             }
 
-            // fallback to literal path if the named route isn't available yet
             return redirect('/iam/logout');
         }
 
-        // When not in SSO mode just send the user back to the panel.  We avoid
-        // invoking Filament helpers here because third‑party plugins may call
-        // `auth()->user()` and blow up when there is no active user (which is
-        // what happened during automated tests). A hardcoded path is sufficient
-        // for our purposes.
         return redirect(config('filament.path', '/siimut'));
-
     }
 }

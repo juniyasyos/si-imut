@@ -205,6 +205,13 @@ $criticalUnits = collect($unitSummaries)->where('compliance_rate', '<', 60)->cou
                 </div>
 
                 {{-- ================= ACTIVITY TERBARU ================= --}}
+                @php
+                    $recentReports = collect($unitSummaries)
+                        ->flatMap(fn ($unit) => $unit['recent_reports'] ?? [])
+                        ->sortByDesc('report_date')
+                        ->take(10)
+                        ->values();
+                @endphp
                 <div>
                     <div class="text-xs uppercase tracking-wider text-gray-400">
                         Activity Terbaru
@@ -212,7 +219,7 @@ $criticalUnits = collect($unitSummaries)->where('compliance_rate', '<', 60)->cou
 
                     <ul class="mt-3 space-y-2">
 
-                        @foreach($s['recent_reports'] as $r)
+                        @foreach($recentReports as $r)
 
                         @php
                         $isPerfect =
@@ -247,7 +254,7 @@ $criticalUnits = collect($unitSummaries)->where('compliance_rate', '<', 60)->cou
 
                         @endforeach
 
-                        @if($s['recent_reports']->isEmpty())
+                        @if($recentReports->isEmpty())
                         <li class="text-sm text-gray-500">
                             (tidak ada aktivitas terbaru)
                         </li>

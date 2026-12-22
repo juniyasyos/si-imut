@@ -13,10 +13,12 @@ class Authenticate extends Middleware
     protected function redirectTo(Request $request): ?string
     {
         if (! $request->expectsJson()) {
-            // Check if IAM/SSO is enabled
-            if (config('iam.enabled', false) || env('USE_SSO', false)) {
+            // Check if NexaID / IAM SSO is enabled
+            if (config('nexaid.enabled', false) || config('iam.enabled', false) || env('USE_SSO', false)) {
                 // Redirect to SSO login
-                return route('sso.login');
+                return \Illuminate\Support\Facades\Route::has('nexaid.login')
+                    ? route('nexaid.login')
+                    : route('sso.login');
             }
 
             // Check if Filament login exists

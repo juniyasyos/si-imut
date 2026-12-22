@@ -9,12 +9,9 @@ use App\Http\Controllers\PrintMonitoringImutController;
 use App\Http\Controllers\PrintReportController;
 use App\Http\Controllers\TableViewController;
 use App\Http\Controllers\Auth\LogoutController;
-use App\Http\Middleware\RedirectIfSsoDisabled;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
-use Juniyasyos\IamClient\Http\Controllers\SsoCallbackController;
-use Juniyasyos\IamClient\Http\Controllers\SsoLoginRedirectController;
 
 // Include Livewire report routes
 require_once __DIR__ . '/livewire-report.php';
@@ -23,17 +20,21 @@ Route::middleware(['web'])->group(function () {
     // Root route redirect
     Route::get('/', HomeController::class)->name('home');
 
-    // Unified login entrypoint (flexible between SSO and Filament login)
-    // - In SSO mode, redirects to SSO (IAM) login
-    // - In local/dev mode, redirects to Filament's login page
-    Route::get('/login', SsoLoginRedirectController::class)->name('login');
+    // Unified login entrypoint (delegates to nexaid-client-v2 PKCE login when enabled)
+    Route::get('/login', function () {
+        if (config('nexaid.enabled', false) && Route::has('nexaid.login')) {
+            return redirect()->route('nexaid.login');
+        }
 
-    // SSO Routes - with middleware to redirect to Filament login when SSO is disabled
-    Route::middleware([RedirectIfSsoDisabled::class])->group(function () {
-        Route::get('/sso/login', SsoLoginRedirectController::class)->name('sso.login');
-        Route::get('/sso/callback', SsoCallbackController::class)->name('sso.callback');
-        Route::view('/sso/status', 'auth-status')->name('sso.status');
-    });
+        if (Route::has('filament.siimut.auth.login')) {
+            return redirect()->route('filament.siimut.auth.login');
+        }
+
+        return redirect('/siimut');
+    })->name('login');
+
+    // /sso/login, /sso/callback, and /sso/logout are registered by juniyasyos/nexaid-client-v2
+    Route::view('/sso/status', 'auth-status')->name('sso.status');
 
     Route::post('/logout', LogoutController::class)->name('logout');
 

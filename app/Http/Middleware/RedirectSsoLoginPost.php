@@ -21,8 +21,7 @@ class RedirectSsoLoginPost
      */
     public function handle(Request $request, Closure $next): Response
     {
-        // Check if SSO is enabled
-        $ssoEnabled = config('iam.enabled', false) || env('USE_SSO', false);
+        $ssoEnabled = (bool) config('nexaid.enabled', false);
 
         // Check if custom login page is registered
         $hasCustomLoginPage = \Illuminate\Support\Facades\Route::has('filament.siimut.auth.login');

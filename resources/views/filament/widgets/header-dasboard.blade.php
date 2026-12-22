@@ -44,13 +44,14 @@
         </div>
 
         @php
+            $nexaidEnabled = config('nexaid.enabled', false);
             $ssoEnabled = config('iam.enabled', false) || env('USE_SSO', false);
+            $logoutAction = $nexaidEnabled && \Route::has('nexaid.logout')
+                ? route('nexaid.logout')
+                : filament()->getLogoutUrl();
         @endphp
 
-        @if ($ssoEnabled)
-            {{-- when SSO is active there is no need to post to Filament; send the
-                 user straight to the IAM logout endpoint (GET /iam/logout) which
-                 will take care of the provider sign‑out and then redirect back. --}}
+        @if (! $nexaidEnabled && $ssoEnabled && \Route::has('iam.iam.logout'))
             <a href="{{ route('iam.iam.logout') }}" class="my-auto flex justify-end">
                 <x-filament::button color="gray" icon="heroicon-m-arrow-left-on-rectangle"
                     icon-alias="panels::widgets.account.logout-button" labeled-from="sm" tag="a">
@@ -58,7 +59,7 @@
                 </x-filament::button>
             </a>
         @else
-            <form action="{{ filament()->getLogoutUrl() }}" method="post" class="my-auto flex justify-end">
+            <form action="{{ $logoutAction }}" method="post" class="my-auto flex justify-end">
                 @csrf
 
                 <x-filament::button color="gray" icon="heroicon-m-arrow-left-on-rectangle"
