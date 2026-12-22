@@ -64,6 +64,22 @@ class DailyReportEntryTable extends DailyReportEntryResource
                 ->icon('heroicon-o-user')
                 ->toggleable(isToggledHiddenByDefault: true),
 
+            TextColumn::make('signature_status')
+                ->label('Status TTD')
+                ->badge()
+                ->formatStateUsing(fn(?string $state): string => match ($state) {
+                    'signed' => 'Sah (TTD Digital)',
+                    'pending' => 'Menunggu TTD',
+                    default => 'Belum TTD',
+                })
+                ->color(fn(?string $state): string => match ($state) {
+                    'signed' => 'success',
+                    'pending' => 'warning',
+                    default => 'gray',
+                })
+                ->description(fn($record) => $record->signature_tracking_code)
+                ->sortable(),
+
             TextColumn::make('created_at')
                 ->label('Dibuat')
                 ->dateTime('d/m/Y H:i')

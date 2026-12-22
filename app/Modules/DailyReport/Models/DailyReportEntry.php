@@ -25,12 +25,23 @@ class DailyReportEntry extends Model
         'report_date',
         'entry_time',
         'responses',
+        'signature_status',
+        'signature_request_uuid',
+        'signature_nonce',
+        'signature_doc_hash',
+        'confirmed_responses',
+        'signature_tracking_code',
+        'signature_verify_url',
+        'signed_at',
+        'signed_by',
     ];
 
     protected $casts = [
         'responses' => 'array',
+        'confirmed_responses' => 'array',
         'report_date' => 'date',
         'entry_time' => 'datetime:H:i',
+        'signed_at' => 'datetime',
     ];
 
     /**
@@ -74,6 +85,77 @@ class DailyReportEntry extends Model
     public function submittedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'submitted_by');
+    }
+
+    public function signedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'signed_by');
+    }
+
+    public function computeCanonicalDocumentHash(): string
+    {
+        $responses = $this->responses ?? [];
+        if (is_array($responses)) {
+            ksort($responses);
+        }
+
+        $payload = [
+            'id' => $this->id,
+            'form_template_id' => $this->form_template_id,
+            'unit_kerja_id' => $this->unit_kerja_id,
+            'submitted_by' => $this->submitted_by,
+            'report_date' => $this->report_date?->format('Y-m-d'),
+            'responses' => $responses,
+        ];
+
+        return hash('sha256', json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Separate data already confirmed at signing time from new/modified entries added afterward.
+     *
+     * @return array{added: array<string, mixed>, modified: array<string, array{confirmed: mixed, current: mixed}>}
+     */
+    public function getPostConfirmationDiff(): array
+    {
+        if ($this->signature_status !== 'signed' || ! is_array($this->confirmed_responses)) {
+            return ['added' => [], 'modified' => []];
+        }
+
+        $confirmed = $this->confirmed_responses;
+        $current = is_array($this->responses) ? $this->responses : [];
+
+        $added = [];
+        $modified = [];
+
+        foreach ($current as $key => $value) {
+            if (! array_key_exists($key, $confirmed)) {
+                $added[$key] = $value;
+            } elseif ($confirmed[$key] !== $value) {
+                $modified[$key] = [
+                    'confirmed' => $confirmed[$key],
+                    'current' => $value,
+                ];
+            }
+        }
+
+        return ['added' => $added, 'modified' => $modified];
+    }
+
+    public function hasPostConfirmationChanges(): bool
+    {
+        if ($this->signature_status !== 'signed') {
+            return false;
+        }
+
+        if (is_array($this->confirmed_responses)) {
+            $diff = $this->getPostConfirmationDiff();
+
+            return $diff['added'] !== [] || $diff['modified'] !== [];
+        }
+
+        return ! empty($this->signature_doc_hash)
+            && ! hash_equals($this->signature_doc_hash, $this->computeCanonicalDocumentHash());
     }
 
     // Query Scopes

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\UserApplicationController;
+use App\Http\Controllers\DailyReportSignatureController;
 use App\Http\Controllers\DebugController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FallbackController;
@@ -8,6 +9,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PrintMonitoringImutController;
 use App\Http\Controllers\PrintReportController;
 use App\Http\Controllers\TableViewController;
+use App\Http\Controllers\TableViewSignatureController;
 use App\Http\Controllers\Auth\LogoutController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
@@ -38,6 +40,14 @@ Route::middleware(['web'])->group(function () {
 
     Route::post('/logout', LogoutController::class)->name('logout');
 
+    // Digital Signature Popup Handshake (Laporan Harian)
+    Route::post('/daily-reports/{entryId}/signature/request', [DailyReportSignatureController::class, 'requestSign'])
+        ->middleware(['auth'])
+        ->name('daily-reports.signature.request');
+    Route::post('/daily-reports/{entryId}/signature/confirm', [DailyReportSignatureController::class, 'confirmSign'])
+        ->middleware(['auth'])
+        ->name('daily-reports.signature.confirm');
+
     // Table View Route
     Route::get('/table-view', [TableViewController::class, 'index'])
         ->middleware(['auth'])
@@ -46,6 +56,16 @@ Route::middleware(['web'])->group(function () {
     Route::get('/api/table-data', [TableViewController::class, 'getData'])
         ->middleware(['auth'])
         ->name('api.table-data');
+
+    Route::post('/table-view/signature/request', [TableViewSignatureController::class, 'requestSign'])
+        ->middleware(['auth'])
+        ->name('table-view.signature.request');
+    Route::post('/table-view/signature/confirm', [TableViewSignatureController::class, 'confirmSign'])
+        ->middleware(['auth'])
+        ->name('table-view.signature.confirm');
+    Route::post('/table-view/signature/clear', [TableViewSignatureController::class, 'clearSign'])
+        ->middleware(['auth'])
+        ->name('table-view.signature.clear');
 
     // Print Rekapitulasi Capaian Unit Kerja
     Route::get('/print/unit-kerja-rekap', [PrintReportController::class, 'printUnitKerjaRekap'])

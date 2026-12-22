@@ -127,7 +127,17 @@ class SignatoryService
      */
     private function getTtdUrlLocal(User $user): ?string
     {
-        $s3Disk = Storage::disk('s3');
+        $s3Config = config('filesystems.disks.s3');
+        if (empty($s3Config['region']) || empty($s3Config['bucket'])) {
+            return $this->resolveTtdUrlLocalUncached($user, false);
+        }
+
+        try {
+            $s3Disk = Storage::disk('s3');
+        } catch (\Throwable $e) {
+            return $this->resolveTtdUrlLocalUncached($user, false);
+        }
+
         $isRealS3 = method_exists($s3Disk, 'getAdapter')
             && $s3Disk->getAdapter() instanceof \League\Flysystem\AwsS3V3\AwsS3V3Adapter;
 

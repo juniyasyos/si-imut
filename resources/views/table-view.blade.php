@@ -4,9 +4,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Tabel Data - SIIMUT</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
     <!-- KaTeX for Mathematical Formulas -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
@@ -66,6 +68,14 @@
             .print-page-break {
                 page-break-after: always;
                 break-after: page;
+            }
+
+            body.siimut-table-print-locked .print-container {
+                display: none !important;
+            }
+
+            body.siimut-table-print-locked #siimut-table-print-locked-notice {
+                display: block !important;
             }
         }
 
@@ -180,8 +190,8 @@
 
     <!-- Action Buttons -->
     <div class="no-print my-6 max-w-full mx-auto space-y-3">
-        <!-- Print Options -->
-        <div class="p-4 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between">
+        <!-- Print Options & NexaID Digital Signature Status -->
+        <div class="p-4 bg-amber-50 border border-amber-200 rounded-lg flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             <div class="flex items-center gap-4">
                 <div class="text-sm font-medium text-amber-900">🖨️ Opsi Print:</div>
                 <div class="flex items-center gap-2">
@@ -192,6 +202,18 @@
                     <input type="radio" id="orientation-portrait" name="printOrientation" value="portrait" @change="printOrientation = $event.target.value">
                     <label for="orientation-portrait" class="text-sm text-amber-800 cursor-pointer">Portrait</label>
                 </div>
+            </div>
+
+            <div x-show="!isMultiUnit && !loading" x-cloak class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border"
+                      :class="signature.pengumpul_data.status === 'signed' && !signature.pengumpul_data.has_new_or_changed_data ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : (signature.pengumpul_data.has_new_or_changed_data ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-gray-100 text-gray-700 border-gray-300')">
+                    <span x-text="signature.pengumpul_data.status === 'signed' && !signature.pengumpul_data.has_new_or_changed_data ? ('✓ Pengumpul Data' + (signature.pengumpul_data.signer_name ? ' (' + signature.pengumpul_data.signer_name + ')' : '')) : (signature.pengumpul_data.has_new_or_changed_data ? '⚠ Pengumpul Data (Ada Data Baru)' : ('⏳ Menunggu TTD ' + (signature.pengumpul_data.assigned_name || 'Pengumpul Data')))"></span>
+                </span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border"
+                      :class="signature.validator.status === 'signed' && !signature.validator.has_new_or_changed_data ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : (signature.validator.has_new_or_changed_data ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-gray-100 text-gray-700 border-gray-300')">
+                    <span x-text="signature.validator.status === 'signed' && !signature.validator.has_new_or_changed_data ? ('✓ Validator' + (signature.validator.signer_name ? ' (' + signature.validator.signer_name + ')' : '')) : (signature.validator.has_new_or_changed_data ? '⚠ Validator (Ada Data Baru)' : ('⏳ Menunggu TTD ' + (signature.validator.assigned_name || 'Validator')))"></span>
+                </span>
+                <span x-show="signError" class="text-xs font-medium text-rose-600" x-text="signError"></span>
             </div>
         </div>
 
@@ -314,11 +336,64 @@
                         Refresh
                     </button>
 
+                    <template x-if="!isMultiUnit && signature.pengumpul_data.status === 'signed' && (signature.pengumpul_data.verify_url_initial || signature.pengumpul_data.verify_url)">
+                        <a :href="signature.pengumpul_data.has_new_or_changed_data ? signature.pengumpul_data.verify_url_initial : signature.pengumpul_data.verify_url"
+                           target="_blank" rel="noopener noreferrer"
+                           class="px-3.5 py-2.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition">
+                            Cek Keabsahan Pengumpul
+                        </a>
+                    </template>
+
+                    <template x-if="!isMultiUnit && signature.pengumpul_data.status === 'signed' && signature.pengumpul_data.can_clear">
+                        <button type="button"
+                            @click="clearTableSignature('pengumpul_data')"
+                            :disabled="signing"
+                            class="px-3.5 py-2.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition disabled:opacity-60">
+                            Clear TTD Pengumpul
+                        </button>
+                    </template>
+
+                    <template x-if="!isMultiUnit && signature.validator.status === 'signed' && (signature.validator.verify_url_initial || signature.validator.verify_url)">
+                        <a :href="signature.validator.has_new_or_changed_data ? signature.validator.verify_url_initial : signature.validator.verify_url"
+                           target="_blank" rel="noopener noreferrer"
+                           class="px-3.5 py-2.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition">
+                            Cek Keabsahan Validator
+                        </a>
+                    </template>
+
+                    <template x-if="!isMultiUnit && signature.validator.status === 'signed' && signature.validator.can_clear">
+                        <button type="button"
+                            @click="clearTableSignature('validator')"
+                            :disabled="signing"
+                            class="px-3.5 py-2.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition disabled:opacity-60">
+                            Clear TTD Validator
+                        </button>
+                    </template>
+
+                    <template x-if="!isMultiUnit && signature.pengumpul_data.can_sign">
+                        <button type="button"
+                            @click="signTableReport('pengumpul_data', signature.pengumpul_data.status === 'signed' && signature.pengumpul_data.has_new_or_changed_data)"
+                            :disabled="signing"
+                            class="px-4 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 transition shadow-sm disabled:opacity-60">
+                            <span x-text="signing ? 'Menunggu PIN...' : (signature.pengumpul_data.status === 'signed' ? 'Konfirmasi Baru (Pengumpul)' : 'TTD Pengumpul Data')"></span>
+                        </button>
+                    </template>
+
+                    <template x-if="!isMultiUnit && signature.validator.can_sign">
+                        <button type="button"
+                            @click="signTableReport('validator', signature.validator.status === 'signed' && signature.validator.has_new_or_changed_data)"
+                            :disabled="signing"
+                            class="px-4 py-2.5 text-sm font-medium text-white bg-violet-600 rounded-xl hover:bg-violet-700 transition shadow-sm disabled:opacity-60">
+                            <span x-text="signing ? 'Menunggu PIN...' : (signature.validator.status === 'signed' ? 'Konfirmasi Baru (Validator)' : 'TTD Validator')"></span>
+                        </button>
+                    </template>
+
                     <button @click="handlePrint()"
-                        class="px-5 py-2.5 text-sm font-medium text-white 
-                       bg-green-600 rounded-xl 
-                       hover:bg-green-700 transition shadow-sm">
-                        Cetak
+                        :disabled="!isMultiUnit && !signature.can_print"
+                        :title="(!isMultiUnit && !signature.can_print) ? 'Kunci cetak: tandatangani laporan terlebih dahulu' : 'Cetak laporan'"
+                        class="px-5 py-2.5 text-sm font-medium rounded-xl transition shadow-sm"
+                        :class="(!isMultiUnit && !signature.can_print) ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-green-600 text-white hover:bg-green-700'">
+                        <span x-text="(!isMultiUnit && !signature.can_print) ? 'Cetak Terkunci' : 'Cetak'"></span>
                     </button>
 
                 </div>
@@ -326,6 +401,15 @@
             </div>
 
         </div>
+    </div>
+
+    <!-- Print Blocked Notice (only visible on print when unlocked=false) -->
+    <div id="siimut-table-print-locked-notice" class="hidden max-w-2xl mx-auto my-12 p-8 text-center border-2 border-dashed border-rose-400 rounded-xl bg-white">
+        <h2 class="text-lg font-bold text-rose-700">Pencetakan Laporan Diblokir</h2>
+        <p class="mt-2 text-sm text-gray-700">
+            Laporan ini belum memiliki Tanda Tangan Digital (NexaID) yang terverifikasi, atau terdapat data baru/perubahan yang belum dikonfirmasi.
+            Silakan lakukan konfirmasi PIN 6 digit terlebih dahulu sebelum mencetak.
+        </p>
     </div>
 
     <!-- Loading State -->
@@ -493,12 +577,17 @@
                     <!-- Table Body -->
                     <tbody>
                         <template x-for="(row, rowIndex) in unitReport.tableData" :key="'row-' + unitIdx + '-' + rowIndex">
-                            <tr class="hover:bg-gray-50 transition" :class="rowIndex % 2 === 0 ? 'bg-white' : 'bg-gray-50'">
+                            <tr class="hover:bg-gray-50 transition"
+                                :class="(!isMultiUnit && isRowUnconfirmed(rowIndex)) ? 'bg-amber-50/90' : (rowIndex % 2 === 0 ? 'bg-white' : 'bg-gray-50')"
+                                :title="(!isMultiUnit && isRowUnconfirmed(rowIndex)) ? 'Data baru / berubah setelah TTD terakhir — belum dikonfirmasi' : ''">
                                 <template x-for="(column, colIndex) in displayColumns" :key="'cell-' + unitIdx + '-' + rowIndex + '-' + colIndex">
                                     <td class="border border-gray-300 px-2 py-1.5 text-xs"
                                         :class="getCellAlignment(column, row[column])"
                                         :style="getColumnWidth(column)">
                                         <span x-html="formatCellValue(row[column], column, row)"></span>
+                                        <template x-if="!isMultiUnit && colIndex === 0 && isRowUnconfirmed(rowIndex)">
+                                            <span class="ml-1 inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-200 text-amber-900">Baru/Diubah</span>
+                                        </template>
                                     </td>
                                 </template>
                             </tr>
@@ -608,7 +697,9 @@
         <!-- Footer & Signature -->
         <x-report-footer-data-collector-alpine
             :leftUsersAlpine="'unitReport.usersByUnit.pengumpul_data'"
+            :leftDigitalSigAlpine="'signature.pengumpul_data'"
             :rightUsersAlpine="'unitReport.usersByUnit.validator'"
+            :rightDigitalSigAlpine="'signature.validator'"
             :marginTop="'mt-8'" />
     </div>
     </template>
@@ -636,6 +727,14 @@
                 usersByUnit: {},
                 isMultiUnit: false,
                 unitsReport: [],
+                signing: false,
+                signError: '',
+                signature: {
+                    pengumpul_data: { status: 'unsigned', can_sign: false, assigned_name: null, has_new_or_changed_data: false, tracking_code: null, ttd_image_data_uri: null },
+                    validator: { status: 'unsigned', can_sign: false, assigned_name: null, has_new_or_changed_data: false, tracking_code: null, ttd_image_data_uri: null },
+                    can_print: false,
+                    unconfirmed_indices: [],
+                },
 
                 get renderUnits() {
                     if (this.isMultiUnit) {
@@ -676,6 +775,13 @@
                     this.useFullLabels = this.displayMode === 'full';
 
                     await this.fetchData();
+
+                    window.addEventListener('keydown', (e) => {
+                        if (!this.isMultiUnit && !this.signature.can_print && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+                            e.preventDefault();
+                            alert('Cetak terkunci: silakan tandatangani laporan terlebih dahulu melalui popup PIN 6 digit.');
+                        }
+                    });
                 },
 
                 getUrlParams() {
@@ -768,6 +874,13 @@
                         // Set title and description
                         this.tableTitle = jsonData.tableTitle || 'Data Laporan Harian';
                         this.tableDescription = jsonData.tableDescription || '';
+
+                        // Set digital signature status & update print lock
+                        if (jsonData.signature) {
+                            this.signature = jsonData.signature;
+                            this.$nextTick(() => this.renderSignatureQr());
+                        }
+                        document.body.classList.toggle('siimut-table-print-locked', !this.isMultiUnit && !this.signature.can_print);
 
                         console.log('✓ Data loaded:', {
                             title: this.tableTitle,
@@ -936,7 +1049,179 @@
                     return 'text-left';
                 },
 
+                isRowUnconfirmed(rowIndex) {
+                    return Array.isArray(this.signature.unconfirmed_indices) && this.signature.unconfirmed_indices.includes(rowIndex);
+                },
+
+                renderSignatureQr() {
+                    if (typeof QRCode === 'undefined') return;
+                    const leftCanvas = document.getElementById('nexaid-qr-left');
+                    const leftUrl = this.signature?.pengumpul_data?.verify_url_initial || this.signature?.pengumpul_data?.verify_url;
+                    if (leftCanvas && leftUrl) {
+                        QRCode.toCanvas(leftCanvas, leftUrl, { width: 52, margin: 1 }, () => {});
+                    }
+                    const rightCanvas = document.getElementById('nexaid-qr-right');
+                    const rightUrl = this.signature?.validator?.verify_url_initial || this.signature?.validator?.verify_url;
+                    if (rightCanvas && rightUrl) {
+                        QRCode.toCanvas(rightCanvas, rightUrl, { width: 52, margin: 1 }, () => {});
+                    }
+                },
+
+                async clearTableSignature(signatoryRole) {
+                    const label = signatoryRole === 'validator' ? 'Validator' : 'Pengumpul Data';
+                    if (!confirm(`Hapus / bersihkan tanda tangan ${label} pada laporan periode ini?`)) {
+                        return;
+                    }
+                    const params = this.getUrlParams();
+                    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    this.signError = '';
+                    this.signing = true;
+                    try {
+                        const res = await fetch('{{ route("table-view.signature.clear") }}', {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': csrf,
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                            },
+                            body: JSON.stringify({
+                                form_template_id: Number(params.form_template_id),
+                                unit_kerja_id: Number(params.unit_kerja_id),
+                                period: params.period,
+                                signatory_role: signatoryRole,
+                            }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                            throw new Error(data.message || 'Gagal membersihkan tanda tangan.');
+                        }
+                        await this.fetchData();
+                    } catch (err) {
+                        this.signError = err instanceof Error ? err.message : 'Gagal membersihkan tanda tangan.';
+                    } finally {
+                        this.signing = false;
+                    }
+                },
+
+                async signTableReport(signatoryRole = 'pengumpul_data', confirmNewData = false) {
+                    const params = this.getUrlParams();
+                    if (!params.form_template_id || !params.unit_kerja_id) {
+                        this.signError = 'Parameter template dan unit kerja tidak lengkap.';
+                        return;
+                    }
+
+                    this.signError = '';
+                    this.signing = true;
+                    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+                    try {
+                        const reqRes = await fetch('{{ route("table-view.signature.request") }}', {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': csrf,
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                            },
+                            body: JSON.stringify({
+                                form_template_id: Number(params.form_template_id),
+                                unit_kerja_id: Number(params.unit_kerja_id),
+                                period: params.period,
+                                signatory_role: signatoryRole,
+                                confirm_new_data: Boolean(confirmNewData),
+                            }),
+                        });
+
+                        const reqData = await reqRes.json();
+                        if (!reqRes.ok) {
+                            throw new Error(reqData.message || 'Gagal membuat permintaan tanda tangan.');
+                        }
+
+                        const targetUrl = new URL(reqData.sign_url);
+                        targetUrl.searchParams.set('mode', 'popup');
+                        targetUrl.searchParams.set('nonce', reqData.nonce);
+
+                        const expectedOrigin = targetUrl.origin;
+                        const w = 460, h = 640;
+                        const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) / 2));
+                        const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) / 2));
+                        const popup = window.open(
+                            targetUrl.toString(),
+                            'nexaid_signature_popup',
+                            `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`
+                        );
+
+                        if (!popup) {
+                            throw new Error('Popup diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.');
+                        }
+
+                        await new Promise((resolve, reject) => {
+                            let settled = false;
+                            const cleanup = () => {
+                                window.removeEventListener('message', onMessage);
+                                window.clearInterval(timer);
+                            };
+
+                            const onMessage = async (event) => {
+                                if (event.origin !== expectedOrigin) return;
+                                const data = event.data;
+                                if (!data || data.source !== 'nexaid-signature' || data.nonce !== reqData.nonce) return;
+
+                                settled = true;
+                                cleanup();
+
+                                if (data.type === 'signed') {
+                                    try {
+                                        const confirmRes = await fetch('{{ route("table-view.signature.confirm") }}', {
+                                            method: 'POST',
+                                            headers: {
+                                                'X-CSRF-TOKEN': csrf,
+                                                'Content-Type': 'application/json',
+                                                'Accept': 'application/json',
+                                            },
+                                            body: JSON.stringify({
+                                                form_template_id: Number(params.form_template_id),
+                                                unit_kerja_id: Number(params.unit_kerja_id),
+                                                period: params.period,
+                                                signatory_role: signatoryRole,
+                                            }),
+                                        });
+                                        const confirmData = await confirmRes.json();
+                                        if (!confirmRes.ok) {
+                                            throw new Error(confirmData.message || 'Gagal mengonfirmasi receipt TTD.');
+                                        }
+                                        await this.fetchData();
+                                        resolve();
+                                    } catch (err) {
+                                        reject(err);
+                                    }
+                                } else if (data.type === 'rejected') {
+                                    reject(new Error('Permintaan tanda tangan ditolak oleh pengguna.'));
+                                } else {
+                                    resolve();
+                                }
+                            };
+
+                            window.addEventListener('message', onMessage);
+
+                            const timer = window.setInterval(() => {
+                                if (popup.closed) {
+                                    cleanup();
+                                    if (!settled) resolve();
+                                }
+                            }, 400);
+                        });
+                    } catch (err) {
+                        this.signError = err instanceof Error ? err.message : 'Terjadi kesalahan saat menandatangani.';
+                    } finally {
+                        this.signing = false;
+                    }
+                },
+
                 handlePrint() {
+                    if (!this.isMultiUnit && !this.signature.can_print) {
+                        alert('Cetak terkunci: silakan tandatangani laporan terlebih dahulu melalui popup PIN 6 digit.');
+                        return;
+                    }
                     // Create style element for page orientation
                     let printStyle = document.getElementById('print-orientation-style');
                     if (printStyle) {
