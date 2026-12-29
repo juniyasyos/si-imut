@@ -212,13 +212,11 @@ class DailyReportAuthorizationService
             $startTime = $formData[$field->field_key . '_start_time'] ?? null;
             $endTime = $formData[$field->field_key . '_end_time'] ?? null;
             $validDuration = $formData[$field->field_key . '_valid_duration_setting'] ?? null;
-            $thresholdType = $field->validation_config['threshold_type'] ?? 'less_than';
-
-            $validIndicator = TimeUtility::checkDurationValidity(
+            $validIndicator = TimeUtility::checkFieldDurationValidity(
                 $startTime,
                 $endTime,
-                $validDuration,
-                $thresholdType
+                is_array($field->validation_config) ? $field->validation_config : [],
+                $validDuration
             ) ? '1' : '0';
 
             // Store in responses for compliance calculation

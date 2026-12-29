@@ -117,6 +117,8 @@ class FormFields
             case 'time_duration':
                 $threshold = $field->validation_config['threshold'] ?? '00:15';
                 $thresholdType = $field->validation_config['threshold_type'] ?? 'less_than';
+                $minThreshold = $field->validation_config['min_threshold'] ?? null;
+                $maxThreshold = $field->validation_config['max_threshold'] ?? null;
                 $customLabels = $field->validation_config['custom_labels'] ?? [];
                 return TimeDurationFieldBuilder::create(
                     $fieldKey,
@@ -124,7 +126,9 @@ class FormFields
                     $visibleCondition,
                     $threshold,
                     $thresholdType,
-                    $customLabels
+                    $customLabels,
+                    $minThreshold,
+                    $maxThreshold
                 );
 
             case 'time_range':

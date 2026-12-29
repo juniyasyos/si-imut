@@ -129,13 +129,11 @@ class FieldResponseBuilderService
         $startTime = $formData[$field->field_key . '_start_time'] ?? null;
         $endTime = $formData[$field->field_key . '_end_time'] ?? null;
         $validDuration = $formData[$field->field_key . '_valid_duration_setting'] ?? null;
-        $thresholdType = $field->validation_config['threshold_type'] ?? 'less_than';
-
-        $isValid = TimeUtility::checkDurationValidity(
+        $isValid = TimeUtility::checkFieldDurationValidity(
             $startTime,
             $endTime,
-            $validDuration,
-            $thresholdType
+            is_array($field->validation_config) ? $field->validation_config : [],
+            $validDuration
         ) ? '1' : '0';
 
         return [

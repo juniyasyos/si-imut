@@ -264,13 +264,12 @@ class UnifiedComplianceService
         }
 
         $validDuration = $fieldValue['valid_duration_setting'] ?? null;
-        $thresholdType = $field->validation_config['threshold_type'] ?? 'less_than';
 
-        $isValid = TimeUtility::checkDurationValidity(
+        $isValid = TimeUtility::checkFieldDurationValidity(
             $startTime,
             $endTime,
-            $validDuration,
-            $thresholdType
+            is_array($field->validation_config) ? $field->validation_config : [],
+            $validDuration
         );
 
         return $isValid ? 100.0 : 50.0;

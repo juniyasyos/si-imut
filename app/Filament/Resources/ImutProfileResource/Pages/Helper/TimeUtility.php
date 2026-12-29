@@ -99,21 +99,28 @@ class TimeUtility
     /**
      * Check duration validity between start and end time
      * Accepts both H:i and H:i:s formats for all time parameters
-     * 
+     *
      * @param string|null $startTime Start time (H:i or H:i:s format)
      * @param string|null $endTime End time (H:i or H:i:s format)
-     * @param string $thresholdTime Threshold time (H:i or H:i:s format)
+     * @param string|null $thresholdTime Threshold time (or min threshold for 'between')
+     * @param string $thresholdType 'less_than' | 'greater_than' | 'between'
+     * @param string|null $maxThresholdTime Max threshold time when thresholdType is 'between'
      * @return bool True if valid, false otherwise
      */
-    public static function checkDurationValidity(?string $startTime, ?string $endTime, string $thresholdTime, string $thresholdType = 'less_than'): bool
-    {
+    public static function checkDurationValidity(
+        ?string $startTime,
+        ?string $endTime,
+        ?string $thresholdTime,
+        string $thresholdType = 'less_than',
+        ?string $maxThresholdTime = null
+    ): bool {
 
         if (!$startTime || !$endTime) {
             return false;
         }
 
         try {
-            $threshold = self::convertTimeToMinutes($thresholdTime);
+            $threshold = self::convertTimeToMinutes($thresholdTime ?? '00:00');
             // Detect whether inputs include an explicit date part
             $startHasDate = (bool) preg_match('/\d{4}-\d{2}-\d{2}/', $startTime) || strpos($startTime, 'T') !== false;
             $endHasDate = (bool) preg_match('/\d{4}-\d{2}-\d{2}/', $endTime) || strpos($endTime, 'T') !== false;
@@ -151,17 +158,47 @@ class TimeUtility
             }
 
             // Validate based on threshold type
-            if ($thresholdType === 'greater_than') {
-                $result = $durationInMinutes >= $threshold;
-            } else {
-                // Default to 'less_than'
-                $result = $durationInMinutes <= $threshold;
+            if ($thresholdType === 'between') {
+                $maxThreshold = self::convertTimeToMinutes($maxThresholdTime ?? $thresholdTime ?? '00:00');
+                if ($threshold > $maxThreshold) {
+                    return false;
+                }
+
+                return $durationInMinutes >= $threshold && $durationInMinutes <= $maxThreshold;
             }
 
-            return $result;
+            if ($thresholdType === 'greater_than') {
+                return $durationInMinutes >= $threshold;
+            }
+
+            // Default to 'less_than'
+            return $durationInMinutes <= $threshold;
         } catch (\Exception $e) {
             return false;
         }
+    }
+
+    /**
+     * Check duration validity directly from a field's validation_config array.
+     */
+    public static function checkFieldDurationValidity(
+        ?string $startTime,
+        ?string $endTime,
+        array $validationConfig,
+        ?string $fallbackThreshold = null
+    ): bool {
+        $thresholdType = $validationConfig['threshold_type'] ?? 'less_than';
+
+        if ($thresholdType === 'between') {
+            $minThreshold = $validationConfig['min_threshold'] ?? $fallbackThreshold ?? '00:30';
+            $maxThreshold = $validationConfig['max_threshold'] ?? $minThreshold;
+
+            return self::checkDurationValidity($startTime, $endTime, $minThreshold, 'between', $maxThreshold);
+        }
+
+        $threshold = $fallbackThreshold ?? ($validationConfig['threshold'] ?? '00:15');
+
+        return self::checkDurationValidity($startTime, $endTime, $threshold, $thresholdType);
     }
 
     /**

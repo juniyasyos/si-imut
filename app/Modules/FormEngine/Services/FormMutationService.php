@@ -138,12 +138,11 @@ class FormMutationService
         $endTime = $responseData[$field->field_key . '_end_time'] ?? null;
         $validDuration = $responseData[$field->field_key . '_valid_duration_setting'] ?? null;
 
-        $thresholdType = $field->validation_config['threshold_type'] ?? 'less_than';
-        $validIndicator = TimeUtility::checkDurationValidity(
+        $validIndicator = TimeUtility::checkFieldDurationValidity(
             $startTime,
             $endTime,
-            $validDuration,
-            $thresholdType
+            is_array($field->validation_config) ? $field->validation_config : [],
+            $validDuration
         ) ? '1' : '0';
 
         $complianceScore = ($startTime && $endTime) ? (($validIndicator == '1') ? 100 : 0) : 0;

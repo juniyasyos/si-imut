@@ -35,7 +35,9 @@ class TimeDurationFieldBuilder
         $visibleCondition = true,
         string $defaultThreshold = '00:20',
         string $thresholdType = 'less_than',
-        array $customLabels = []
+        array $customLabels = [],
+        ?string $minThreshold = null,
+        ?string $maxThreshold = null
     ): Grid {
         return Grid::make(3)
             ->schema([
@@ -44,6 +46,20 @@ class TimeDurationFieldBuilder
                     ->dehydrated(false)
                     ->afterStateHydrated(function ($state, callable $set) use ($thresholdType, $fieldKey) {
                         $set($fieldKey . '_threshold_type', $thresholdType);
+                    }),
+
+                Hidden::make($fieldKey . '_min_threshold')
+                    ->default($minThreshold)
+                    ->dehydrated(false)
+                    ->afterStateHydrated(function ($state, callable $set) use ($minThreshold, $fieldKey) {
+                        $set($fieldKey . '_min_threshold', $minThreshold);
+                    }),
+
+                Hidden::make($fieldKey . '_max_threshold')
+                    ->default($maxThreshold)
+                    ->dehydrated(false)
+                    ->afterStateHydrated(function ($state, callable $set) use ($maxThreshold, $fieldKey) {
+                        $set($fieldKey . '_max_threshold', $maxThreshold);
                     }),
 
                 Hidden::make($fieldKey . '_valid_indicator')
@@ -434,6 +450,8 @@ class TimeDurationFieldBuilder
             ->content(function (callable $get, callable $set) use ($fieldKey): HtmlString {
                 $thresholdType = $get($fieldKey . '_threshold_type') ?? 'less_than';
                 $thresholdTime = $get($fieldKey . '_valid_duration_setting') ?? '00:00';
+                $minTime = $get($fieldKey . '_min_threshold') ?? $thresholdTime;
+                $maxTime = $get($fieldKey . '_max_threshold') ?? $thresholdTime;
 
                 self::validateDurationAndSetIndicator($get, $set, $fieldKey, $thresholdType);
 
@@ -441,15 +459,25 @@ class TimeDurationFieldBuilder
 
                 return self::renderValidationStatusCard(
                     isValid: $isValid,
-                    ruleText: self::buildDurationRuleText($thresholdType, $thresholdTime),
+                    ruleText: self::buildDurationRuleText($thresholdType, $thresholdTime, $minTime, $maxTime),
                 );
             })
             ->reactive();
     }
 
-    private static function buildDurationRuleText(string $thresholdType, string $thresholdTime): string
-    {
-        $operator = $thresholdType === 'greater_than' ? '≥' : '≤';
+    private static function buildDurationRuleText(
+        string $thresholdType,
+        string $thresholdTime,
+        ?string $minTime = null,
+        ?string $maxTime = null
+    ): string {
+        if ($thresholdType === 'between') {
+            $minText = self::formatDurationText($minTime ?? $thresholdTime);
+            $maxText = self::formatDurationText($maxTime ?? $thresholdTime);
+
+            return "Valid apabila durasi antara {$minText} sampai {$maxText}.";
+        }
+
         $operatorText = $thresholdType === 'greater_than'
             ? 'minimal'
             : 'maksimal';
@@ -556,6 +584,13 @@ class TimeDurationFieldBuilder
         $startTime = $get($fieldKey . '_start_time');
         $endTime = $get($fieldKey . '_end_time');
         $thresholdTime = $get($fieldKey . '_valid_duration_setting') ?? '00:15:00';
+
+        if ($thresholdType === 'between') {
+            $minTime = $get($fieldKey . '_min_threshold') ?? $thresholdTime;
+            $maxTime = $get($fieldKey . '_max_threshold') ?? $thresholdTime;
+
+            return TimeUtility::checkDurationValidity($startTime, $endTime, $minTime, 'between', $maxTime);
+        }
 
         return TimeUtility::checkDurationValidity($startTime, $endTime, $thresholdTime, $thresholdType);
     }

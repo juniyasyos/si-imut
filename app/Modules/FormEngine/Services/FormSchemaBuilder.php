@@ -498,9 +498,10 @@ class FormSchemaBuilder
                         ->options([
                             'less_than' => 'Durasi harus kurang dari threshold (≤)',
                             'greater_than' => 'Durasi harus lebih dari threshold (≥)',
+                            'between' => 'Durasi harus di antara rentang (Min ≤ durasi ≤ Max)',
                         ])
                         ->default('less_than')
-                        ->helperText('Pilih apakah durasi yang valid adalah kurang dari atau lebih dari threshold yang ditentukan.')
+                        ->helperText('Pilih apakah durasi yang valid kurang dari, lebih dari, atau di antara rentang threshold (Min–Max).')
                         ->live()
                         ->reactive(),
 
@@ -517,7 +518,45 @@ class FormSchemaBuilder
                                 $set('validation_config.threshold', '00:10');
                             }
                         })
-                        ->helperText('Durasi maksimal yang dianggap valid. Format 24 jam (contoh: 01:30 untuk 1 jam 30 menit).'),
+                        ->visible(fn($get) => ($get('validation_config.threshold_type') ?? 'less_than') !== 'between')
+                        ->helperText('Durasi batas yang dianggap valid. Format 24 jam (contoh: 01:30 untuk 1 jam 30 menit).'),
+
+                    Grid::make(2)
+                        ->schema([
+                            TimePicker::make('validation_config.min_threshold')
+                                ->label('Threshold Durasi Minimal')
+                                ->seconds(false)
+                                ->format('H:i')
+                                ->displayFormat('H:i')
+                                ->hoursStep(1)
+                                ->minutesStep(1)
+                                ->suffix('Jam:Menit')
+                                ->required(fn($get) => $get('validation_config.threshold_type') === 'between')
+                                ->afterStateHydrated(function ($state, callable $set) {
+                                    if (blank($state)) {
+                                        $set('validation_config.min_threshold', '00:30');
+                                    }
+                                })
+                                ->helperText('Batas minimal durasi valid (contoh: 00:30 untuk 30 menit).'),
+
+                            TimePicker::make('validation_config.max_threshold')
+                                ->label('Threshold Durasi Maksimal')
+                                ->seconds(false)
+                                ->format('H:i')
+                                ->displayFormat('H:i')
+                                ->hoursStep(1)
+                                ->minutesStep(1)
+                                ->suffix('Jam:Menit')
+                                ->required(fn($get) => $get('validation_config.threshold_type') === 'between')
+                                ->afterOrEqual('validation_config.min_threshold')
+                                ->afterStateHydrated(function ($state, callable $set) {
+                                    if (blank($state)) {
+                                        $set('validation_config.max_threshold', '01:00');
+                                    }
+                                })
+                                ->helperText('Batas maksimal durasi valid (contoh: 01:00 untuk 60 menit).'),
+                        ])
+                        ->visible(fn($get) => $get('validation_config.threshold_type') === 'between'),
                 ])
                 ->visible(fn($get) => $get('field_type') === 'time_duration')
                 ->collapsed(false)
