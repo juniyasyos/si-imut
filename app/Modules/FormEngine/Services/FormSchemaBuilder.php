@@ -27,6 +27,13 @@ use Illuminate\Support\HtmlString;
 
 class FormSchemaBuilder
 {
+    /**
+     * Per-request cache for resolved ImutProfile per Model instance.
+     *
+     * @var \WeakMap<Model, ?\App\Models\ImutProfile>|null
+     */
+    private static ?\WeakMap $profileCache = null;
+
     public static function buildFormSchema(bool $hasExistingResponses): array
     {
         return [
@@ -261,24 +268,10 @@ class FormSchemaBuilder
                             : 'Bobot untuk kalkulasi compliance score')
                         ->afterStateHydrated(function ($state, callable $set, callable $get) {
                             $fieldType = $get('field_type');
-                            if ($fieldType === 'text') {
+                            if ($fieldType === 'text' && $state !== '0') {
                                 $set('compliance_weight', '0');
                             } elseif (blank($state)) {
                                 $set('compliance_weight', '2');
-                            }
-
-                            // Set default custom labels for composite fields
-                            if (in_array($fieldType, ['time_duration', 'time_range'])) {
-                                $validationConfig = $get('validation_config') ?? [];
-                                $customLabels = $validationConfig['custom_labels'] ?? [];
-                                if (empty($customLabels['start_time'])) {
-                                    $validationConfig['custom_labels']['start_time'] = 'Waktu Mulai';
-                                    $set('validation_config', $validationConfig);
-                                }
-                                if (empty($customLabels['end_time'])) {
-                                    $validationConfig['custom_labels']['end_time'] = 'Waktu Selesai';
-                                    $set('validation_config', $validationConfig);
-                                }
                             }
                         }),
                 ]),
@@ -513,11 +506,7 @@ class FormSchemaBuilder
                         ->hoursStep(1)
                         ->minutesStep(1)
                         ->suffix('Jam:Menit')
-                        ->afterStateHydrated(function ($state, callable $set) {
-                            if (blank($state)) {
-                                $set('validation_config.threshold', '00:10');
-                            }
-                        })
+                        ->default('00:10')
                         ->visible(fn($get) => ($get('validation_config.threshold_type') ?? 'less_than') !== 'between')
                         ->helperText('Durasi batas yang dianggap valid. Format 24 jam (contoh: 01:30 untuk 1 jam 30 menit).'),
 
@@ -532,11 +521,7 @@ class FormSchemaBuilder
                                 ->minutesStep(1)
                                 ->suffix('Jam:Menit')
                                 ->required(fn($get) => $get('validation_config.threshold_type') === 'between')
-                                ->afterStateHydrated(function ($state, callable $set) {
-                                    if (blank($state)) {
-                                        $set('validation_config.min_threshold', '00:30');
-                                    }
-                                })
+                                ->default('00:30')
                                 ->helperText('Batas minimal durasi valid (contoh: 00:30 untuk 30 menit).'),
 
                             TimePicker::make('validation_config.max_threshold')
@@ -549,11 +534,7 @@ class FormSchemaBuilder
                                 ->suffix('Jam:Menit')
                                 ->required(fn($get) => $get('validation_config.threshold_type') === 'between')
                                 ->afterOrEqual('validation_config.min_threshold')
-                                ->afterStateHydrated(function ($state, callable $set) {
-                                    if (blank($state)) {
-                                        $set('validation_config.max_threshold', '01:00');
-                                    }
-                                })
+                                ->default('01:00')
                                 ->helperText('Batas maksimal durasi valid (contoh: 01:00 untuk 60 menit).'),
                         ])
                         ->visible(fn($get) => $get('validation_config.threshold_type') === 'between'),
@@ -585,21 +566,13 @@ class FormSchemaBuilder
                     TimePicker::make('validation_config.default_start_time')
                         ->label('Default Waktu Mulai Rentang')
                         ->seconds(false)
-                        ->afterStateHydrated(function ($state, callable $set) {
-                            if (blank($state)) {
-                                $set('validation_config.default_start_time', '08:00');
-                            }
-                        })
+                        ->default('08:00')
                         ->helperText('Waktu mulai default untuk rentang. Akan di-set otomatis di form.'),
 
                     TimePicker::make('validation_config.default_end_time')
                         ->label('Default Waktu Selesai Rentang')
                         ->seconds(false)
-                        ->afterStateHydrated(function ($state, callable $set) {
-                            if (blank($state)) {
-                                $set('validation_config.default_end_time', '17:00');
-                            }
-                        })
+                        ->default('17:00')
                         ->helperText('Waktu selesai default untuk rentang. Akan di-set otomatis di form.'),
                 ])
                 ->visible(fn($get) => $get('field_type') === 'time_range')
@@ -618,10 +591,16 @@ class FormSchemaBuilder
                         ->schema([
                             Select::make('conditional_logic.depends_on_field')
                                 ->label('Bergantung pada Field')
-                                ->options(fn($get) => self::getAvailableFieldsForCondition(
-                                    $get('../../fields') ?? [],
-                                    ($get('field_key'))
-                                ))
+                                ->options(function ($get) {
+                                    if (!$get('has_conditional_logic')) {
+                                        return [];
+                                    }
+
+                                    return self::getAvailableFieldsForCondition(
+                                        $get('../../fields') ?? [],
+                                        $get('field_key')
+                                    );
+                                })
                                 ->helperText('Field yang mempengaruhi kondisi (pada preview, jika kondisi tidak terpenuhi field akan dinonaktifkan)')
                                 ->visible(fn($get) => $get('has_conditional_logic'))
                                 ->live(),
@@ -640,9 +619,17 @@ class FormSchemaBuilder
                     CheckboxList::make('conditional_logic.trigger_values')
                         ->label('Nilai Pemicu')
                         ->helperText('Field akan aktif ketika dependency memiliki nilai pemicu; jika tidak, field akan tetap tampil tetapi dinonaktifkan pada preview.')
-                        ->options(fn($get) => self::getDependentFieldOptions($get('../../fields') ?? [], $get('conditional_logic.depends_on_field')))
+                        ->options(function ($get) {
+                            if (!$get('has_conditional_logic') || empty($get('conditional_logic.depends_on_field'))) {
+                                return [];
+                            }
+
+                            return self::getDependentFieldOptions(
+                                $get('../../fields') ?? [],
+                                $get('conditional_logic.depends_on_field')
+                            );
+                        })
                         ->visible(fn($get) => $get('has_conditional_logic') && !empty($get('conditional_logic.depends_on_field')))
-                        ->live()
                         ->columnSpanFull(),
                 ])
                 ->collapsed(false)
@@ -660,7 +647,7 @@ class FormSchemaBuilder
      * @param string $currentFieldKey The field_key of the current field being edited (required non-null)
      * @return array Options of available fields that appear before current field
      */
-    private static function getAvailableFieldsForCondition(array $fields, string $currentFieldKey): array
+    private static function getAvailableFieldsForCondition(array $fields, ?string $currentFieldKey): array
     {
         $options = [];
 
@@ -806,14 +793,28 @@ class FormSchemaBuilder
 
     private static function resolveRelatedProfile(?Model $record): ?\App\Models\ImutProfile
     {
+        if (! $record) {
+            return null;
+        }
+
+        self::$profileCache ??= new \WeakMap();
+
+        if (self::$profileCache->offsetExists($record)) {
+            return self::$profileCache->offsetGet($record);
+        }
+
+        $profile = null;
+
         if ($record instanceof \App\Modules\FormEngine\Models\FormTemplate) {
-            return $record->imutProfile;
+            $profile = $record->imutProfile;
+        } elseif ($record instanceof \App\Models\ImutProfile) {
+            $profile = $record;
+        } else {
+            $profile = $record->imutProfile ?? null;
         }
 
-        if ($record instanceof \App\Models\ImutProfile) {
-            return $record;
-        }
+        self::$profileCache->offsetSet($record, $profile);
 
-        return $record?->imutProfile ?? null;
+        return $profile;
     }
 }
